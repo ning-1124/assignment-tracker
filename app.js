@@ -1,4 +1,5 @@
 const STORAGE_KEY = "assignmentTrackerItems"; // unchanged so old data keeps working
+const UI_STATE_KEY = "assignmentTrackerUiState"; // last tab + calendar position
 
 // ---------- DOM ----------
 const todayDateEl = document.getElementById("today-date");
@@ -51,8 +52,8 @@ const SUBJECT_PALETTE = [
 ];
 
 function normalizeSubject(name) {
-  const n = (name || "").trim().toLowerCase();
-  return n || "other";
+  const n = (name || "").trim().toUpperCase();
+  return n || "OTHER";
 }
 
 function subjectColor(name) {
@@ -65,21 +66,50 @@ function subjectColor(name) {
 }
 
 function subjectLabel(name) {
-  const n = (name || "").trim();
-  return n || "Other";
+  const n = normalizeSubject(name);
+  return n === "OTHER" ? "Other" : n;
+}
+
+// ---------- UI state (last open tab + calendar position) ----------
+function loadUiState() {
+  try {
+    return JSON.parse(localStorage.getItem(UI_STATE_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+function saveUiState() {
+  localStorage.setItem(
+    UI_STATE_KEY,
+    JSON.stringify({ tab: activeTab, calYear, calMonth, selectedDay })
+  );
 }
 
 // ---------- State ----------
 let items = loadItems();
 let editingId = null;
-let activeTab = "list";
-let calYear, calMonth; // displayed month (0-based month)
-let selectedDay = null; // {year, month, day} or null
+let uiState = loadUiState();
+let activeTab = uiState.tab === "calendar" ? "calendar" : "list";
+let calYear = uiState.calYear; // displayed month (0-based month)
+let calMonth = uiState.calMonth;
+let selectedDay = uiState.selectedDay || null; // {year, month, day} or null
 let doneCollapsed = true;
 
 function loadItems() {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+    const list = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+    // One-time migration: uppercase subject codes
+    let migrated = false;
+    list.forEach((i) => {
+      const up = (i.subject || "").trim().toUpperCase();
+      if (i.subject !== up) {
+        i.subject = up;
+        migrated = true;
+      }
+    });
+    if (migrated) localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    return list;
   } catch {
     return [];
   }
@@ -164,14 +194,10 @@ function renderHeader() {
   });
 
   const now2 = new Date();
-  const startOfToday = new Date(now2.getFullYear(), now2.getMonth(), now2.getDate());
-  const endOfWeek = new Date(startOfToday);
-  endOfWeek.setDate(startOfToday.getDate() + ((7 - startOfToday.getDay()) % 7 || 7) - 1);
-  endOfWeek.setHours(23, 59, 59, 999);
+  const endOf7Days = new Date(now2.getFullYear(), now2.getMonth(), now2.getDate() + 7, 23, 59, 59, 999);
 
-  const dueThisWeek = items.filter(
-    (i) => !i.done && getDue(i) >= startOfToday && getDue(i) <= endOfWeek
-  ).length;
+  // "Due soon": due within the next 7 days, overdue-not-done items included
+  const dueThisWeek = items.filter((i) => !i.done && getDue(i) <= endOf7Days).length;
   const overdue = items.filter(isOverdue).length;
 
   let summary = `${dueThisWeek} due this week`;
@@ -180,7 +206,7 @@ function renderHeader() {
 }
 
 // ---------- Tabs ----------
-function switchTab(tab) {
+function switchTab(tab, { fromUser = true } = {}) {
   activeTab = tab;
   tabButtons.forEach((btn) => {
     const on = btn.dataset.tab === tab;
@@ -190,6 +216,7 @@ function switchTab(tab) {
   viewList.classList.toggle("hidden", tab !== "list");
   viewCalendar.classList.toggle("hidden", tab !== "calendar");
   if (tab === "calendar") renderCalendar();
+  if (fromUser) saveUiState();
 }
 
 tabButtons.forEach((btn) =>
@@ -266,7 +293,7 @@ form.addEventListener("submit", (e) => {
   e.preventDefault();
   const data = {
     type: fields.type.value,
-    subject: fields.subject.value.trim(),
+    subject: fields.subject.value.trim().toUpperCase(),
     title: fields.title.value.trim(),
     date: fields.date.value,
     time: fields.time.value || "",
@@ -380,21 +407,19 @@ function createCard(item) {
 // ---------- List tab: grouped ----------
 function groupItems() {
   const notDone = items.filter((i) => !i.done);
-  const done = items.filter((i) => i.done);
 
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  // end of "this week" = coming Sunday 23:59
-  const endOfWeek = new Date(startOfToday);
-  endOfWeek.setDate(startOfToday.getDate() + ((7 - startOfToday.getDay()) % 7 || 7) - 1);
-  endOfWeek.setHours(23, 59, 59, 999);
+  // "Next 7 days" = due within the next 7 days from now, overdue items included
+  const endOf7Days = new Date();
+  endOf7Days.setDate(endOf7Days.getDate() + 7);
+  endOf7Days.setHours(23, 59, 59, 999);
+  const now = Date.now();
 
   const groups = {
-    Overdue: notDone.filter((i) => getDue(i) < startOfToday).sort((a, b) => getDue(a) - getDue(b)),
-    "This week": notDone
-      .filter((i) => getDue(i) >= startOfToday && getDue(i) <= endOfWeek)
+    Overdue: notDone.filter((i) => getDue(i) < now).sort((a, b) => getDue(a) - getDue(b)),
+    "Next 7 days": notDone
+      .filter((i) => getDue(i) >= now && getDue(i) <= endOf7Days)
       .sort((a, b) => getDue(a) - getDue(b)),
-    Later: notDone.filter((i) => getDue(i) > endOfWeek).sort((a, b) => getDue(a) - getDue(b)),
+    Later: notDone.filter((i) => getDue(i) > endOf7Days).sort((a, b) => getDue(a) - getDue(b)),
   };
   return groups;
 }
@@ -492,13 +517,14 @@ function renderCalendar() {
     num.textContent = d;
     cell.append(num);
 
-    const dayItems = items.filter((i) => dayKey(i.date) === key && !i.done);
-    if (dayItems.length > 0) {
+    const openItems = items.filter((i) => dayKey(i.date) === key && !i.done);
+    const doneItems = items.filter((i) => dayKey(i.date) === key && i.done);
+    if (openItems.length > 0) {
       cell.classList.add("has-items");
       const dots = document.createElement("div");
       dots.className = "cal-dots";
       // one dot per subject present, max 4
-      const subjects = [...new Set(dayItems.map((i) => normalizeSubject(i.subject)))].slice(0, 4);
+      const subjects = [...new Set(openItems.map((i) => normalizeSubject(i.subject)))].slice(0, 4);
       subjects.forEach((s) => {
         const dot = document.createElement("span");
         dot.className = "dot";
@@ -506,6 +532,14 @@ function renderCalendar() {
         dot.style.background = c.fg;
         dots.append(dot);
       });
+      cell.append(dots);
+    } else if (doneItems.length > 0) {
+      // only done assignments that day -> single grey dot
+      const dots = document.createElement("div");
+      dots.className = "cal-dots";
+      const dot = document.createElement("span");
+      dot.className = "dot dot-done";
+      dots.append(dot);
       cell.append(dots);
     }
 
@@ -521,6 +555,7 @@ function renderCalendar() {
 
     cell.addEventListener("click", () => {
       selectedDay = { year: calYear, month: calMonth, day: d };
+      saveUiState();
       renderCalendar();
       showDayPanel(selectedDay);
     });
@@ -571,12 +606,14 @@ function showDayPanel({ year, month, day }) {
 document.getElementById("cal-prev").addEventListener("click", () => {
   calMonth--;
   if (calMonth < 0) { calMonth = 11; calYear--; }
+  saveUiState();
   renderCalendar();
 });
 
 document.getElementById("cal-next").addEventListener("click", () => {
   calMonth++;
   if (calMonth > 11) { calMonth = 0; calYear++; }
+  saveUiState();
   renderCalendar();
 });
 
@@ -585,22 +622,23 @@ document.getElementById("cal-today").addEventListener("click", () => {
   calYear = now.getFullYear();
   calMonth = now.getMonth();
   selectedDay = { year: calYear, month: calMonth, day: now.getDate() };
+  saveUiState();
   renderCalendar();
   showDayPanel(selectedDay);
 });
 
 // ---------- Render all ----------
+// Always renders BOTH tabs so they can never drift apart, whatever changed.
 function render() {
   renderHeader();
   renderList();
   refreshSubjectSuggestions();
-  if (activeTab === "calendar") {
-    renderCalendar();
-    if (selectedDay) showDayPanel(selectedDay);
-  }
+  renderCalendar();
+  if (selectedDay) showDayPanel(selectedDay);
 }
 
 // Keep pills fresh (covers "Due now" -> overdue transitions)
 setInterval(render, 60 * 1000);
 
+switchTab(activeTab, { fromUser: false });
 render();

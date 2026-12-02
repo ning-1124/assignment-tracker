@@ -23,6 +23,8 @@ body {
   background: var(--bg);
   color: var(--text);
   padding-bottom: 90px; /* room for the FAB */
+  position: relative;
+  min-height: 100vh;
 }
 
 .app {
@@ -343,6 +345,15 @@ main {
   transition: transform 0.15s, filter 0.15s;
 }
 
+/* On laptops, keep the + button inside the centered content column */
+@media (min-width: 700px) {
+  .fab {
+    position: absolute;
+    right: calc(50% - 280px + 18px); /* aligned to the 560px content column */
+    bottom: 18px;
+  }
+}
+
 .fab:hover {
   filter: brightness(1.08);
   transform: scale(1.06);
@@ -584,6 +595,10 @@ textarea:focus {
   flex-shrink: 0;
 }
 
+.dot.dot-done {
+  background: #b9b6c6;
+}
+
 .cal-day.has-items {
   font-weight: 700;
 }
@@ -607,6 +622,12 @@ textarea:focus {
 }
 
 /* Selected day panel */
+/* Calendar tab shares the List tab's centered column */
+#view-calendar {
+  max-width: 560px;
+  margin: 0 auto;
+}
+
 #cal-day-panel {
   margin-top: 18px;
 }
