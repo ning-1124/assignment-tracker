@@ -26,6 +26,7 @@
   --border: var(--border-width) solid var(--ink);
   --radius: 6px;            /* small corners everywhere */
   --radius-round: 50%;      /* circular buttons (FAB, check) */
+  --stripe-width: 6px;      /* urgency stripe on card left edges */
   --shadow: 3px 3px 0 var(--ink); /* hard shadow, no blur */
   --shadow-none: none;
 
@@ -34,15 +35,19 @@
   --weight-normal: 500;
   --weight-bold: 700;
 
-  /* Subject colors (flat, strong; also used for calendar dots) */
+  /* Subject colors (flat, strong; also used for calendar chips) */
   --subject-colors: #3A86FF, #06D6A0, #FF006E, #8338EC, #FB5607;
+
+  /* Calendar tint (hex alpha, 00-FF) for the highlighted card's day range */
+  --tint-alpha: 30;
 
   /* Modal */
   --overlay: rgba(17, 17, 17, 0.55);
 
   /* FAB */
-  --fab-size: 58px;
+  --fab-size: 56px;
   --fab-accent: var(--accent);
+  --fab-margin: 20px;       /* distance from screen edges on phones */
 }
 
 * {
@@ -55,7 +60,7 @@ body {
   font-weight: var(--weight-normal);
   background: var(--bg);
   color: var(--text);
-  padding-bottom: 90px; /* room for the FAB */
+  padding-bottom: 100px; /* room for the FAB below the last card */
   position: relative;
   min-height: 100vh;
 }
@@ -218,34 +223,38 @@ main {
   border: var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 10px 12px;
+  padding: 10px 12px 10px calc(12px + var(--stripe-width));
   display: flex;
   gap: 10px;
   align-items: center;
+  cursor: pointer;
+  position: relative;
 }
 
-/* Urgent: 3 days or less left */
-.item.soon {
-  background: var(--accent);
+/* Urgency stripe on the left edge (colored by urgency class) */
+.item::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--stripe-width);
+  border-radius: var(--radius) 0 0 var(--radius);
 }
 
-/* Overdue: red, white text */
-.item.overdue {
-  background: var(--danger);
-  color: var(--danger-text);
-}
-
-.item.overdue .item-date,
-.item.overdue .notes {
-  color: var(--danger-text);
-}
+.item.urgency-danger::before { background: var(--danger); }
+.item.urgency-warn::before { background: var(--accent); }
+.item.urgency-later::before { background: var(--ink); }
 
 /* Done: light grey, grey text, crossed-out title */
 .item.done {
   background: var(--done-bg);
   color: var(--done-text);
   box-shadow: var(--shadow-none);
+  cursor: default;
 }
+
+.item.done::before { background: var(--done-text); }
 
 .item.done .item-date,
 .item.done .notes {
@@ -257,6 +266,10 @@ main {
   font-weight: var(--weight-normal);
 }
 
+.item.done .subject-swatch {
+  opacity: 0.5;
+}
+
 .item-body {
   flex: 1;
   min-width: 0;
@@ -265,89 +278,165 @@ main {
 .item-top {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
 }
 
-.badge {
-  font-size: 0.68rem;
-  font-weight: var(--weight-bold);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  padding: 1px 8px;
-  border-radius: var(--radius);
-  border: var(--border);
-  background: var(--badge-bg);
-  color: var(--badge-text);
-}
-
-.item.done .badge,
-.item.overdue .badge {
-  background: transparent;
-  color: inherit;
-  border-color: currentColor;
-}
-
+/* Subject code: colored square + bold code text */
 .subject-tag {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: var(--weight-bold);
   letter-spacing: 0.4px;
   white-space: nowrap;
+  color: var(--text);
 }
 
 .subject-swatch {
-  width: 10px;
-  height: 10px;
+  width: 11px;
+  height: 11px;
   border-radius: 2px;
   display: inline-block;
   flex-shrink: 0;
 }
 
-.item.done .subject-swatch {
-  opacity: 0.5;
+/* Type: small grey outlined text */
+.type-tag {
+  font-size: 0.68rem;
+  font-weight: var(--weight-normal);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--muted);
+  border: 1px solid var(--muted);
+  border-radius: var(--radius);
+  padding: 0 6px;
+  line-height: 1.4;
+}
+
+.item.done .type-tag {
+  color: var(--done-text);
+  border-color: var(--done-text);
 }
 
 .item-title {
   font-weight: var(--weight-bold);
-  font-size: 0.95rem;
-  margin: 3px 0 1px;
+  font-size: 1.05rem;
+  margin: 4px 0 2px;
   word-wrap: break-word;
+  color: var(--text);
+}
+
+.item.done .item-title {
+  color: var(--done-text);
 }
 
 .item-date {
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 
 .notes {
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   color: var(--muted);
   margin-top: 2px;
   white-space: pre-wrap;
   word-wrap: break-word;
 }
 
-/* Countdown pill */
-.pill {
+/* One small square per day left, filled with the urgency color */
+.day-squares {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 5px;
+}
+
+.day-squares .sq {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  border: 1px solid var(--ink);
+  background: var(--card);
+}
+
+.day-squares .sq.sq-danger { background: var(--danger); }
+.day-squares .sq.sq-warn { background: var(--accent); }
+/* "later" squares: unfilled outline, so distance reads at a glance */
+
+.item.done .day-squares {
+  display: none;
+}
+
+/* Big countdown on the right */
+.due-block {
   flex-shrink: 0;
-  font-size: 0.72rem;
+  text-align: center;
+  min-width: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.due-big {
+  font-size: 1.9rem;
   font-weight: var(--weight-bold);
-  padding: 4px 9px;
-  border-radius: var(--radius);
-  border: var(--border);
+  line-height: 1;
+  color: var(--text);
+}
+
+.item.urgency-danger .due-big { color: var(--danger); }
+.item.urgency-warn .due-big { color: var(--text); }
+.item.urgency-later .due-big { color: var(--text); }
+
+.due-label {
+  font-size: 0.66rem;
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--muted);
   white-space: nowrap;
 }
 
-.pill.later { background: var(--card); color: var(--text); }
-.pill.soon { background: var(--ink); color: var(--accent); }
-.pill.overdue { background: #FFFFFF; color: var(--danger); }
-.pill.done { background: transparent; color: var(--done-text); border-color: var(--done-text); }
+.item.urgency-danger .due-label,
+.item.urgency-warn .due-label {
+  padding: 1px 6px;
+  border-radius: var(--radius);
+}
 
-.item.done .pill.done {
-  border-color: var(--done-text);
+.item.urgency-danger .due-label {
+  background: var(--danger);
+  color: #FFFFFF;
+}
+
+.item.urgency-warn .due-label {
+  background: var(--accent);
+  color: var(--ink);
+}
+
+/* 4+ days: white badge with black border */
+.item.urgency-later .due-label {
+  background: var(--card);
+  border: var(--border);
+  color: var(--text);
+}
+
+.item.done .due-label {
+  color: var(--done-text);
+}
+
+.item.done .due-big { display: none; }
+
+.due-done {
+  font-size: 0.75rem;
+  font-weight: var(--weight-bold);
+  color: var(--done-text);
+  border: 1px solid var(--done-text);
+  border-radius: var(--radius);
+  padding: 2px 8px;
+  white-space: nowrap;
 }
 
 .item-actions {
@@ -381,19 +470,24 @@ main {
   color: var(--accent);
 }
 
+/* Line icon buttons (inline SVG, stroke = currentColor) */
 .icon-btn {
   border: none;
   background: none;
   cursor: pointer;
-  font-size: 0.95rem;
-  padding: 3px 6px;
+  font-size: 0;
+  padding: 4px 6px;
   border-radius: var(--radius);
-  color: inherit;
-  line-height: 1;
+  color: var(--ink);
+  line-height: 0;
+}
+
+.icon-btn svg {
+  display: block;
 }
 
 .icon-btn:hover {
-  background: rgba(17, 17, 17, 0.08);
+  background: var(--accent);
 }
 
 .icon-btn.delete:hover {
@@ -412,17 +506,18 @@ main {
 }
 
 /* ---- FAB ---- */
+/* Always fixed: stays put while scrolling. Phones: 20px from the edges. */
 .fab {
   position: fixed;
-  right: 18px;
-  bottom: 18px;
+  right: var(--fab-margin);
+  bottom: var(--fab-margin);
   width: var(--fab-size);
   height: var(--fab-size);
   border-radius: var(--radius-round);
   border: var(--border);
   background: var(--fab-accent);
   color: var(--ink);
-  font-size: 1.9rem;
+  font-size: 1.8rem;
   font-weight: var(--weight-bold);
   line-height: 1;
   cursor: pointer;
@@ -430,12 +525,11 @@ main {
   z-index: 50;
 }
 
-/* On laptops, keep the + button inside the centered content column */
+/* On laptops, align with the right edge of the 560px content column
+   instead of the far corner of the screen. Still fixed while scrolling. */
 @media (min-width: 700px) {
   .fab {
-    position: absolute;
-    right: calc(50% - 280px + 18px); /* aligned to the 560px content column */
-    bottom: 18px;
+    right: calc(50% - 280px + var(--fab-margin));
   }
 }
 
@@ -633,11 +727,11 @@ textarea:focus {
 }
 
 .cal-day {
-  min-height: 46px;
+  min-height: 52px;
   background: var(--card);
   border: var(--border);
   border-radius: var(--radius);
-  padding: 4px 3px 3px;
+  padding: 3px 2px 2px;
   font-size: 0.78rem;
   text-align: center;
   cursor: pointer;
@@ -645,6 +739,7 @@ textarea:focus {
   flex-direction: column;
   gap: 2px;
   align-items: center;
+  overflow: hidden;
 }
 
 .cal-day.empty-day {
@@ -674,28 +769,61 @@ textarea:focus {
   line-height: 22px;
 }
 
+/* "Coming up" section under the calendar */
+.cal-coming-up {
+  margin-top: 18px;
+}
+
+.cal-coming-up-title {
+  font-size: 0.8rem;
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--muted);
+  margin: 0 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cal-coming-up-title::after {
+  content: "";
+  flex: 1;
+  height: var(--border-width);
+  background: var(--ink);
+}
+
 .cal-day.selected.today {
   outline: var(--border-width) solid var(--ink);
   outline-offset: -4px;
 }
 
-.cal-dots {
+/* Subject chips inside calendar cells */
+.cal-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
   justify-content: center;
+  width: 100%;
 }
 
-.dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 2px;
-  display: inline-block;
-  flex-shrink: 0;
+.cal-chip {
+  font-size: 0.58rem;
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.3px;
+  padding: 0 3px;
+  border-radius: 3px;
+  line-height: 1.5;
+  white-space: nowrap;
 }
 
-.dot.dot-done {
-  background: #999999;
+.cal-chip.more {
+  background: var(--ink);
+  color: #FFFFFF;
+}
+
+.cal-day.has-done .day-num {
+  opacity: 0.45;
 }
 
 .cal-day.has-items {

@@ -35,6 +35,8 @@ const calDayPanel = document.getElementById("cal-day-panel");
 const calDayTitle = document.getElementById("cal-day-title");
 const calDayList = document.getElementById("cal-day-list");
 const calDayEmpty = document.getElementById("cal-day-empty");
+const calComingUpList = document.getElementById("cal-coming-up-list");
+const calComingUpEmpty = document.getElementById("cal-coming-up-empty");
 
 // ---------- Subject colors ----------
 // Strong flat colors from the theme (see --subject-colors in style.css);
@@ -44,6 +46,11 @@ const SUBJECT_PALETTE = (getComputedStyle(document.documentElement)
   .split(",")
   .map((c) => c.trim())
   .filter(Boolean);
+
+// Calendar tint opacity (hex alpha suffix), from the theme block
+const TINT_ALPHA = (
+  getComputedStyle(document.documentElement).getPropertyValue("--tint-alpha") || "30"
+).trim();
 
 function normalizeSubject(name) {
   const n = (name || "").trim().toUpperCase();
@@ -57,6 +64,15 @@ function subjectColor(name) {
     hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
   }
   return SUBJECT_PALETTE[hash % SUBJECT_PALETTE.length] || "#3A86FF";
+}
+
+// Black or white text, whichever reads better on the given background color
+function readableTextOn(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+  if (!m) return "#FFFFFF";
+  const n = parseInt(m[1], 16);
+  const yiq = (((n >> 16) & 255) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000;
+  return yiq >= 140 ? "#111111" : "#FFFFFF";
 }
 
 function subjectLabel(name) {
@@ -89,6 +105,7 @@ let calYear = uiState.calYear; // displayed month (0-based month)
 let calMonth = uiState.calMonth;
 let selectedDay = uiState.selectedDay || null; // {year, month, day} or null
 let doneCollapsed = true;
+let highlightedId = null; // tapped card -> tint calendar days up to its due date
 
 function loadItems() {
   try {
@@ -157,11 +174,164 @@ function countdown(item) {
   return `${days} day${days === 1 ? "" : "s"} left`;
 }
 
-function pillClass(item) {
+// Urgency = deadline distance. Drives the card stripe + badge + day squares.
+// "danger": overdue or under 24h; "warn": 1-3 days; "later": 4+ days.
+function urgency(item) {
   if (item.done) return "done";
-  if (isOverdue(item)) return "overdue";
-  if (isSoon(item)) return "soon";
+  const ms = getDue(item) - Date.now();
+  if (ms < 24 * 60 * 60 * 1000) return "danger";
+  if (ms <= 3 * 24 * 60 * 60 * 1000) return "warn";
   return "later";
+}
+
+function daysLeft(item) {
+  return Math.ceil((getDue(item) - Date.now()) / (24 * 60 * 60 * 1000));
+}
+
+function createIcon(name, title, ariaLabel, onClick) {
+  const button = document.createElement("button");
+  button.className = "icon-btn";
+  button.title = title;
+  button.setAttribute("aria-label", ariaLabel);
+  button.addEventListener("click", onClick);
+
+  // Simple black line icons (16x16, stroke = currentColor)
+  const paths = {
+    pencil:
+      '<path d="M11.3 2.2c.5-.5 1.2-.5 1.7 0l.8.8c.5.5.5 1.2 0 1.7L5.1 13.4l-2.5.5.5-2.5 8.2-9.2z" fill="none" stroke-width="1.5"/>',
+    trash:
+      '<path d="M2.5 4h11M6.5 2h3M4 4l.7 9.3c0 .4.4.7.8.7h4c.4 0 .8-.3.8-.7L11 4M6.5 7v4M9.5 7v4" fill="none" stroke-width="1.5"/>',
+  };
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("width", "16");
+  svg.setAttribute("height", "16");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = paths[name];
+  button.append(svg);
+  return button;
+}
+
+// ---------- Compact card ----------
+function createCard(item) {
+  const li = document.createElement("li");
+  li.className = "item";
+
+  const level = urgency(item);
+  if (level !== "done") li.classList.add(`urgency-${level}`);
+
+  const body = document.createElement("div");
+  body.className = "item-body";
+
+  // Top row: subject square + code, then type
+  const top = document.createElement("div");
+  top.className = "item-top";
+  const subject = document.createElement("span");
+  const color = subjectColor(item.subject);
+  subject.className = "subject-tag";
+  const swatch = document.createElement("span");
+  swatch.className = "subject-swatch";
+  swatch.style.background = color;
+  subject.append(swatch, document.createTextNode(subjectLabel(item.subject)));
+  top.append(subject);
+  if (item.type) {
+    const badge = document.createElement("span");
+    badge.className = "type-tag";
+    badge.textContent = item.type;
+    top.append(badge);
+  }
+
+  const titleEl = document.createElement("div");
+  titleEl.className = "item-title";
+  titleEl.textContent = item.title;
+
+  const dateEl = document.createElement("div");
+  dateEl.className = "item-date";
+  dateEl.textContent = formatDue(item);
+
+  body.append(top, titleEl, dateEl);
+  if (item.notes) {
+    const notesEl = document.createElement("div");
+    notesEl.className = "notes";
+    notesEl.textContent = item.notes;
+    body.append(notesEl);
+  }
+
+  // One small square per day left (max 14), filled with the urgency color
+  if (!item.done) {
+    const strip = document.createElement("div");
+    strip.className = "day-squares";
+    const squares = Math.min(Math.max(daysLeft(item), 1), 14);
+    for (let i = 0; i < squares; i++) {
+      const sq = document.createElement("span");
+      sq.className = `sq sq-${level}`;
+      strip.append(sq);
+    }
+    body.append(strip);
+  }
+
+  // Right side: big countdown number + label, or "Done"
+  const due = document.createElement("div");
+  due.className = "due-block";
+  if (item.done) {
+    const doneLabel = document.createElement("span");
+    doneLabel.className = "due-done";
+    doneLabel.textContent = "Done";
+    due.append(doneLabel);
+  } else {
+    const big = document.createElement("span");
+    big.className = "due-big";
+    const label = document.createElement("span");
+    label.className = "due-label";
+    const ms = getDue(item) - Date.now();
+    if (ms < 24 * 60 * 60 * 1000) {
+      // Under 24h: e.g. "4h" / "10m" / "Overdue"
+      const mins = Math.floor(ms / 60000);
+      if (ms < 0) {
+        big.textContent = "!";
+        label.textContent = countdown(item);
+      } else if (mins < 60) {
+        big.textContent = `${mins}`;
+        label.textContent = "min left";
+      } else {
+        big.textContent = `${Math.floor(mins / 60)}`;
+        label.textContent = "h left";
+      }
+    } else {
+      big.textContent = `${daysLeft(item)}`;
+      label.textContent = daysLeft(item) === 1 ? "day left" : "days left";
+    }
+    due.append(big, label);
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "item-actions";
+
+  const checkBtn = document.createElement("button");
+  checkBtn.className = "check-btn" + (item.done ? " checked" : "");
+  checkBtn.textContent = "✓";
+  checkBtn.title = item.done ? "Mark as not done" : "Mark as done";
+  checkBtn.setAttribute("aria-label", `Mark "${item.title}" as ${item.done ? "not done" : "done"}`);
+  checkBtn.addEventListener("click", () => toggleDone(item.id));
+
+  const editBtn = createIcon("pencil", "Edit", `Edit "${item.title}"`, () => startEdit(item.id));
+  const deleteBtn = createIcon("trash", "Delete", `Delete "${item.title}"`, () => {
+    if (confirm(`Delete "${item.title}"?`)) deleteItem(item.id);
+  });
+
+  actions.append(checkBtn, editBtn, deleteBtn);
+  li.append(body, due, actions);
+
+  // Tap the card body -> tint calendar days from today to this due date
+  const tap = (e) => {
+    if (e.target.closest("button")) return;
+    highlightItem(item.id);
+  };
+  li.addEventListener("click", tap);
+
+  return li;
 }
 
 function isOverdue(item) {
@@ -322,84 +492,10 @@ function deleteItem(id) {
   render();
 }
 
-// ---------- Compact card ----------
-function createCard(item) {
-  const li = document.createElement("li");
-  li.className = "item";
-  if (item.done) li.classList.add("done");
-  else if (isOverdue(item)) li.classList.add("overdue");
-  else if (isSoon(item)) li.classList.add("soon");
-
-  const body = document.createElement("div");
-  body.className = "item-body";
-
-  const top = document.createElement("div");
-  top.className = "item-top";
-  if (item.type) {
-    const badge = document.createElement("span");
-    badge.className = `badge type-${item.type}`;
-    badge.textContent = item.type;
-    top.append(badge);
-  }
-  const subject = document.createElement("span");
-  const color = subjectColor(item.subject);
-  subject.className = "subject-tag";
-  const swatch = document.createElement("span");
-  swatch.className = "subject-swatch";
-  swatch.style.background = color;
-  subject.append(swatch, document.createTextNode(subjectLabel(item.subject)));
-  top.append(subject);
-
-  const titleEl = document.createElement("div");
-  titleEl.className = "item-title";
-  titleEl.textContent = item.title;
-
-  const dateEl = document.createElement("div");
-  dateEl.className = "item-date";
-  dateEl.textContent = formatDue(item);
-
-  body.append(top, titleEl, dateEl);
-  if (item.notes) {
-    const notesEl = document.createElement("div");
-    notesEl.className = "notes";
-    notesEl.textContent = item.notes;
-    body.append(notesEl);
-  }
-
-  const pill = document.createElement("span");
-  pill.className = `pill ${pillClass(item)}`;
-  pill.textContent = countdown(item);
-  pill.dataset.id = item.id; // for periodic refresh
-
-  const actions = document.createElement("div");
-  actions.className = "item-actions";
-
-  const checkBtn = document.createElement("button");
-  checkBtn.className = "check-btn" + (item.done ? " checked" : "");
-  checkBtn.textContent = "✓";
-  checkBtn.title = item.done ? "Mark as not done" : "Mark as done";
-  checkBtn.setAttribute("aria-label", `Mark "${item.title}" as ${item.done ? "not done" : "done"}`);
-  checkBtn.addEventListener("click", () => toggleDone(item.id));
-
-  const editBtn = document.createElement("button");
-  editBtn.className = "icon-btn";
-  editBtn.textContent = "✏️";
-  editBtn.title = "Edit";
-  editBtn.setAttribute("aria-label", `Edit "${item.title}"`);
-  editBtn.addEventListener("click", () => startEdit(item.id));
-
-  const deleteBtn = document.createElement("button");
-  deleteBtn.className = "icon-btn delete";
-  deleteBtn.textContent = "🗑️";
-  deleteBtn.title = "Delete";
-  deleteBtn.setAttribute("aria-label", `Delete "${item.title}"`);
-  deleteBtn.addEventListener("click", () => {
-    if (confirm(`Delete "${item.title}"?`)) deleteItem(item.id);
-  });
-
-  actions.append(checkBtn, editBtn, deleteBtn);
-  li.append(body, pill, actions);
-  return li;
+// ---------- Card tap -> highlight its days on the calendar ----------
+function highlightItem(id) {
+  highlightedId = highlightedId === id ? null : id;
+  renderCalendar();
 }
 
 // ---------- List tab: grouped ----------
@@ -504,11 +600,18 @@ function renderCalendar() {
     calGrid.append(blank);
   }
 
+  // Highlighted card -> tint days from today to its due date with its subject color
+  const highlighted = items.find((i) => i.id === highlightedId && !i.done);
   const today = todayStr();
+
   for (let d = 1; d <= daysInMonth; d++) {
     const key = `${calYear}-${String(calMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     const cell = document.createElement("div");
     cell.className = "cal-day";
+
+    if (highlighted && key >= today && key <= highlighted.date) {
+      cell.style.background = subjectColor(highlighted.subject) + TINT_ALPHA;
+    }
 
     const num = document.createElement("div");
     num.className = "day-num";
@@ -519,25 +622,28 @@ function renderCalendar() {
     const doneItems = items.filter((i) => dayKey(i.date) === key && i.done);
     if (openItems.length > 0) {
       cell.classList.add("has-items");
-      const dots = document.createElement("div");
-      dots.className = "cal-dots";
-      // one dot per subject present, max 4
-      const subjects = [...new Set(openItems.map((i) => normalizeSubject(i.subject)))].slice(0, 4);
-      subjects.forEach((s) => {
-        const dot = document.createElement("span");
-        dot.className = "dot";
-        dot.style.background = subjectColor(s);
-        dots.append(dot);
+      const chips = document.createElement("div");
+      chips.className = "cal-chips";
+      const shown = openItems.slice(0, 2);
+      shown.forEach((i) => {
+        const chip = document.createElement("span");
+        chip.className = "cal-chip";
+        const c = subjectColor(i.subject);
+        chip.style.background = c;
+        chip.style.color = readableTextOn(c);
+        // Short label: first 3 letters of the subject code
+        chip.textContent = subjectLabel(i.subject).slice(0, 3);
+        chips.append(chip);
       });
-      cell.append(dots);
+      if (openItems.length > 2) {
+        const more = document.createElement("span");
+        more.className = "cal-chip more";
+        more.textContent = `+${openItems.length - 2}`;
+        chips.append(more);
+      }
+      cell.append(chips);
     } else if (doneItems.length > 0) {
-      // only done assignments that day -> single grey dot
-      const dots = document.createElement("div");
-      dots.className = "cal-dots";
-      const dot = document.createElement("span");
-      dot.className = "dot dot-done";
-      dots.append(dot);
-      cell.append(dots);
+      cell.classList.add("has-done");
     }
 
     if (key === today) cell.classList.add("today");
@@ -561,6 +667,18 @@ function renderCalendar() {
   }
 
   renderLegend();
+  renderComingUp();
+}
+
+// "Coming up": next 5 not-done items by due date, always under the calendar
+function renderComingUp() {
+  calComingUpList.innerHTML = "";
+  const upcoming = items
+    .filter((i) => !i.done)
+    .sort((a, b) => getDue(a) - getDue(b))
+    .slice(0, 5);
+  calComingUpEmpty.classList.toggle("hidden", upcoming.length > 0);
+  upcoming.forEach((item) => calComingUpList.append(createCard(item)));
 }
 
 function renderLegend() {
@@ -634,7 +752,7 @@ function render() {
   if (selectedDay) showDayPanel(selectedDay);
 }
 
-// Keep pills fresh (covers "Due now" -> overdue transitions)
+// Keep cards fresh (covers "Due now" -> overdue transitions)
 setInterval(render, 60 * 1000);
 
 switchTab(activeTab, { fromUser: false });
