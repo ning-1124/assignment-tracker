@@ -639,6 +639,14 @@ main {
   display: none !important;
 }
 
+/* Small grey version marker at the bottom of the page */
+.version-footer {
+  text-align: center;
+  font-size: 0.66rem;
+  color: var(--muted);
+  padding: 14px 0 6px;
+}
+
 /* ---- FAB ---- */
 /* Always fixed: stays put while scrolling. Phones: 20px from the edges. */
 .fab {
@@ -954,6 +962,11 @@ textarea:focus {
 
 .cal-day.has-done .day-num {
   opacity: 0.45;
+}
+
+/* Today's number stays bold black even with done items on it */
+.cal-day.has-done.today .day-num {
+  opacity: 1;
 }
 
 .cal-day.has-items {

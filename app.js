@@ -506,10 +506,6 @@ const ICON_PATHS = {
   whatsapp:
     '<path d="M8 2.3a5.6 5.6 0 0 0-4.8 8.4L2.4 13.6l3-.8A5.6 5.6 0 1 0 8 2.3z" fill="none" stroke-width="1.5"/>' +
     '<path d="M9.8 5.9c.3.4.2 1-.2 1.3l-.4.4c.2.5.6 1 1.1 1.2l.4-.4c.4-.4 1-.4 1.3 0l.2.3c.3.4.2 1-.2 1.3-.5.4-1.2.5-1.8.2-1-.5-1.9-1.3-2.4-2.3-.3-.6-.2-1.3.2-1.8l.4-.4c.4-.3 1-.2 1.4.2z" fill="none" stroke-width="1.2"/>',
-  dots:
-    '<circle cx="3.2" cy="8" r="1.3" fill="currentColor" stroke="none"/>' +
-    '<circle cx="8" cy="8" r="1.3" fill="currentColor" stroke="none"/>' +
-    '<circle cx="12.8" cy="8" r="1.3" fill="currentColor" stroke="none"/>',
   gcal:
     '<rect x="2.5" y="3.5" width="11" height="10" rx="1" fill="none" stroke-width="1.5"/>' +
     '<path d="M2.5 6.5h11M5.5 2v2M10.5 2v2" fill="none" stroke-width="1.5"/>',
@@ -606,10 +602,10 @@ function createCard(item) {
     label.className = "due-label";
     const ms = getDue(item) - Date.now();
     if (ms < 24 * 60 * 60 * 1000) {
-      // Under 24h: e.g. "4h" / "10m" / "Overdue"
+      // Under 24h: e.g. "4h" / "10m"; overdue shows only the red badge
       const mins = Math.floor(ms / 60000);
       if (ms < 0) {
-        big.textContent = "!";
+        big.textContent = "";
         label.textContent = countdown(item);
       } else if (mins < 60) {
         big.textContent = `${mins}`;
@@ -641,12 +637,12 @@ function createCard(item) {
   });
 
   // "⋯": reminders menu (Google Calendar, phone .ics, WhatsApp group message)
-  const dotsBtn = createIcon("dots", "Reminders", `Reminders for "${item.title}"`, (e) => {
+  const bellBtn = createIcon("bell", "Reminders", `Reminders for "${item.title}"`, (e) => {
     e.stopPropagation();
     openRemindMenu(li, item);
   });
 
-  actions.append(checkBtn, editBtn, deleteBtn, dotsBtn);
+  actions.append(checkBtn, editBtn, deleteBtn, bellBtn);
   li.append(body, due, actions);
 
   // Tap the card body -> expand full title/notes + tint calendar days
