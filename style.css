@@ -10,9 +10,10 @@
   --ink: #111111;           /* borders, shadows, icons, text on yellow */
 
   /* Accents & status */
-  --accent: #FFD60A;        /* yellow: logo highlight, active tab, today, <=3 days left */
+  --accent: #FFD60A;        /* yellow: logo highlight, active nav, today, <=3 days left */
   --danger: #D62828;        /* overdue card background */
   --danger-text: #FFFFFF;   /* text on overdue cards */
+  --caught-up: #43AA8B;     /* green "All caught up" chip */
   --done-bg: #F2F2F2;       /* done card background */
   --done-text: #777777;     /* done card text */
 
@@ -41,6 +42,9 @@
   /* Calendar tint (hex alpha, 00-FF) for the highlighted card's day range */
   --tint-alpha: 30;
 
+  /* Week-number column width on the calendar grid */
+  --cal-week-col: 24px;
+
   /* Modal */
   --overlay: rgba(17, 17, 17, 0.55);
 
@@ -60,7 +64,8 @@ body {
   font-weight: var(--weight-normal);
   background: var(--bg);
   color: var(--text);
-  padding-bottom: 100px; /* room for the FAB below the last card */
+  /* room for the bottom nav + the FAB floating above it */
+  padding-bottom: calc(160px + env(safe-area-inset-bottom));
   position: relative;
   min-height: 100vh;
 }
@@ -74,25 +79,18 @@ body {
 .app-header {
   background: var(--bg);
   border-bottom: var(--border);
-  padding: 18px 18px 0;
+  padding: 14px 18px 12px;
   color: var(--text);
   box-shadow: var(--shadow-none);
 }
 
-.header-top {
+/* Row 1: logo left, gear far right */
+.header-row1 {
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-/* Logo + gear button ("My semester") */
-.header-brand {
-  display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
+  gap: 12px;
+  margin-bottom: 10px;
 }
 
 .app-name {
@@ -115,7 +113,7 @@ body {
   border-radius: var(--radius);
   font-size: 0.95rem;
   line-height: 1;
-  padding: 4px 7px;
+  padding: 5px 8px;
   cursor: pointer;
   font-family: inherit;
   color: var(--text);
@@ -126,61 +124,99 @@ body {
   background: var(--accent);
 }
 
-.header-info {
-  text-align: right;
-  line-height: 1.35;
+/* Row 2: big day number + two small lines (left), status chips (right) */
+.header-row2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
 }
 
-.today-date {
-  font-size: 0.8rem;
-  font-weight: var(--weight-bold);
+.header-date {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
-/* "Week 9" / "Mid-sem break" badge next to the date in the header */
-.week-badge {
-  display: inline-block;
-  margin-left: 8px;
-  font-size: 0.68rem;
+/* "03" — big bold day number */
+.big-day {
+  font-size: 40px;
   font-weight: var(--weight-bold);
+  line-height: 1;
+  letter-spacing: 1px;
+}
+
+.date-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.15;
+}
+
+/* "THURSDAY" */
+.day-name {
+  font-size: 0.72rem;
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--text);
+}
+
+/* "DEC · WEEK 8" — the week part highlighted in yellow */
+.date-month-week {
+  font-size: 0.72rem;
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.week-chip {
   background: var(--accent);
   border: 1px solid var(--ink);
   border-radius: var(--radius);
-  padding: 1px 7px;
-  vertical-align: 1px;
+  padding: 0 6px;
+  color: var(--ink);
   white-space: nowrap;
 }
 
-.header-summary {
-  font-size: 0.75rem;
-  font-weight: var(--weight-bold);
-  background: var(--accent);
-  border: var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 2px 10px;
-  display: inline-block;
-  margin-top: 5px;
+/* Right side chips, stacked */
+.header-chips {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
-/* "Add all to calendar": small outlined button under the summary badge */
-.add-all-btn {
+.chip {
   font-size: 0.72rem;
   font-weight: var(--weight-bold);
-  background: var(--card);
-  color: var(--text);
   border: var(--border);
   border-radius: var(--radius);
-  padding: 3px 10px;
-  cursor: pointer;
-  font-family: inherit;
-  margin-top: 6px;
+  padding: 2px 10px;
+  background: var(--card);
+  color: var(--text);
+  white-space: nowrap;
 }
 
-.add-all-btn:hover {
-  background: var(--accent);
+/* "N overdue": red; or "✓ All caught up": green when nothing is overdue */
+.chip-overdue {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #FFFFFF;
 }
 
-/* "⬇ Install app": same style as the calendar button, shown only when the
+.chip-overdue.all-caught-up {
+  background: var(--caught-up);
+  border-color: var(--caught-up);
+}
+
+/* "⬇ Install app": same style as the due chip, shown only when the
    browser offers installation (beforeinstallprompt) */
 .install-btn {
   font-size: 0.72rem;
@@ -189,10 +225,9 @@ body {
   color: var(--text);
   border: var(--border);
   border-radius: var(--radius);
-  padding: 3px 10px;
+  padding: 2px 10px;
   cursor: pointer;
   font-family: inherit;
-  margin-top: 6px;
 }
 
 .install-btn:hover {
@@ -264,30 +299,64 @@ body {
   color: var(--muted);
 }
 
-/* ---- Tabs ---- */
-.tabs {
+/* ---- Bottom navigation (List / Calendar) ---- */
+.bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
   display: flex;
-  gap: 6px;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  background: var(--bg);
+  border-top: var(--border);
 }
 
-.tab {
-  flex: 1;
-  padding: 12px 8px;
-  margin-bottom: -2px; /* sit on top of the header border */
-  font-size: 1rem;
+.bottom-nav-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 108px;
+  padding: 6px 8px;
+  font-size: 0.72rem;
   font-weight: var(--weight-bold);
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
   color: var(--muted);
-  background: none;
+  background: var(--card);
   border: var(--border);
-  border-radius: var(--radius) var(--radius) 0 0;
-  box-shadow: var(--shadow-none);
+  border-radius: var(--radius);
   cursor: pointer;
   font-family: inherit;
+  position: relative;
 }
 
-.tab.active {
+.bottom-nav-btn.active {
   color: var(--ink);
   background: var(--accent);
+}
+
+/* Small red badge with the overdue count on the List button */
+.nav-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.66rem;
+  font-weight: var(--weight-bold);
+  background: var(--danger);
+  color: #FFFFFF;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-round);
 }
 
 h2 {
@@ -687,11 +756,11 @@ main {
 }
 
 /* ---- FAB ---- */
-/* Always fixed: stays put while scrolling. Phones: 20px from the edges. */
+/* Always fixed: floats just above the bottom nav bar. */
 .fab {
   position: fixed;
   right: var(--fab-margin);
-  bottom: var(--fab-margin);
+  bottom: calc(88px + env(safe-area-inset-bottom) + var(--fab-margin));
   width: var(--fab-size);
   height: var(--fab-size);
   border-radius: var(--radius-round);
@@ -891,9 +960,10 @@ textarea:focus {
   background: var(--accent);
 }
 
+/* 24px week-number column + 7 day columns; the weekday header matches it */
 .cal-weekdays {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: var(--cal-week-col) repeat(7, 1fr);
   text-align: center;
   font-size: 0.72rem;
   font-weight: var(--weight-bold);
@@ -901,10 +971,28 @@ textarea:focus {
   margin-bottom: 4px;
 }
 
+/* Blank cell above the week-number column */
+.cal-weekday-blank {
+  height: 1px; /* keeps the row compact without a visible box */
+}
+
 .cal-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: var(--cal-week-col) repeat(7, 1fr);
   gap: 3px;
+  align-items: stretch;
+}
+
+/* Narrow week-number cell on the left of each calendar week row */
+.cal-week-num {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.62rem;
+  font-weight: var(--weight-bold);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
 }
 
 .cal-day {
@@ -1207,7 +1295,7 @@ textarea:focus {
 .fab-menu {
   position: fixed;
   right: var(--fab-margin);
-  bottom: calc(var(--fab-margin) + var(--fab-size) + 12px);
+  bottom: calc(88px + env(safe-area-inset-bottom) + var(--fab-margin) + var(--fab-size) + 12px);
   z-index: 50;
   display: flex;
   flex-direction: column;

@@ -6,10 +6,14 @@ const UI_STATE_KEY = "assignmentTrackerUiState"; // last tab + calendar position
 const AI_URL = "https://script.google.com/macros/s/AKfycbxPL0NPdYWzmpLRPm6Ytn2onSxQhqsJZsf_TESBqqN0mdlDU1zwMD81mHFLeB9pS8Vylg/exec";
 
 // ---------- DOM ----------
-const todayDateTextEl = document.getElementById("today-date-text");
-const semesterWeekEl = document.getElementById("semester-week");
-const headerSummaryEl = document.getElementById("header-summary");
-const tabButtons = document.querySelectorAll(".tab");
+const bigDayEl = document.getElementById("big-day");
+const dayNameEl = document.getElementById("day-name");
+const monthNameEl = document.getElementById("month-name");
+const headerWeekEl = document.getElementById("header-week");
+const dueWeekChipEl = document.getElementById("due-week-chip");
+const overdueChipEl = document.getElementById("overdue-chip");
+const navOverdueBadgeEl = document.getElementById("nav-overdue-badge");
+const tabButtons = document.querySelectorAll(".bottom-nav-btn");
 const viewList = document.getElementById("view-list");
 const viewCalendar = document.getElementById("view-calendar");
 const groupedList = document.getElementById("grouped-list");
@@ -244,7 +248,7 @@ let semester = loadSemester();
 
 // "Week 9" / "Mid-sem break" for the given day; null = outside the semester
 // or no semester saved. Teaching weeks count from the Week 1 Monday; the
-// break weeks in between are not counted.
+// break weeks in between are not counted. Returns { week, isBreak, label }.
 function semesterWeekOn(dateStr) {
   if (!semester) return null;
   const day = new Date(`${dateStr}T00:00:00`);
@@ -260,7 +264,9 @@ function semesterWeekOn(dateStr) {
     breakEnd = new Date(breakStart.getTime() + breakWeeks * 7 * 86400000);
   }
 
-  if (breakStart && day >= breakStart && day < breakEnd) return { label: "Mid-sem break" };
+  if (breakStart && day >= breakStart && day < breakEnd) {
+    return { week: null, isBreak: true, label: "Mid-sem break" };
+  }
 
   let teachingDays = dayDiff;
   if (breakStart && day >= breakEnd) {
@@ -269,7 +275,7 @@ function semesterWeekOn(dateStr) {
   }
   const week = Math.floor(teachingDays / 7) + 1;
   if (week > 22) return null; // semester long over -> don't show anything
-  return { label: `Week ${week}` };
+  return { week, isBreak: false, label: `Week ${week}` };
 }
 
 // ---------- State ----------
@@ -933,30 +939,43 @@ function todayStr() {
 // ---------- Header ----------
 function renderHeader() {
   const now = new Date();
-  todayDateTextEl.textContent = now.toLocaleDateString(undefined, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  });
+
+  // Left side: "03" big number + "THURSDAY" / "DEC · WEEK 8"
+  bigDayEl.textContent = String(now.getDate()).padStart(2, "0");
+  dayNameEl.textContent = now.toLocaleDateString(undefined, { weekday: "long" });
+  monthNameEl.textContent = now.toLocaleDateString(undefined, { month: "short" });
 
   const week = semesterWeekOn(todayStr());
   if (week) {
-    semesterWeekEl.textContent = week.label;
-    semesterWeekEl.classList.remove("hidden");
+    headerWeekEl.textContent = week.isBreak ? "BREAK" : `WEEK ${week.week}`;
+    headerWeekEl.classList.remove("hidden");
   } else {
-    semesterWeekEl.classList.add("hidden");
+    headerWeekEl.classList.add("hidden");
   }
 
-  const now2 = new Date();
-  const endOf7Days = new Date(now2.getFullYear(), now2.getMonth(), now2.getDate() + 7, 23, 59, 59, 999);
+  // Right side: due-this-week chip, then overdue / all-caught-up chip
+  const endOf7Days = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7, 23, 59, 59, 999);
 
   // "Due soon": due within the next 7 days, overdue-not-done items included
   const dueThisWeek = items.filter((i) => !i.done && getDue(i) <= endOf7Days).length;
   const overdue = items.filter(isOverdue).length;
 
-  let summary = `${dueThisWeek} due this week`;
-  if (overdue > 0) summary += ` · ${overdue} overdue`;
-  headerSummaryEl.textContent = summary;
+  dueWeekChipEl.textContent = `${dueThisWeek} due this week`;
+  if (overdue > 0) {
+    overdueChipEl.textContent = `${overdue} overdue`;
+    overdueChipEl.classList.remove("all-caught-up");
+  } else {
+    overdueChipEl.textContent = "✓ All caught up";
+    overdueChipEl.classList.add("all-caught-up");
+  }
+
+  // Same overdue count as the red badge on the List nav button
+  if (overdue > 0) {
+    navOverdueBadgeEl.textContent = overdue;
+    navOverdueBadgeEl.classList.remove("hidden");
+  } else {
+    navOverdueBadgeEl.classList.add("hidden");
+  }
 }
 
 // ---------- Tabs ----------
@@ -2060,6 +2079,25 @@ function renderCalendar() {
   const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
   const leadingBlanks = (first.getDay() + 6) % 7; // Monday-first grid
 
+  // The grid runs in 8-cell rows: one week-number cell + 7 day cells.
+  // Each Monday's cell is preceded by the week label for that row.
+  const appendWeekCell = (mondayStr) => {
+    const cell = document.createElement("div");
+    cell.className = "cal-week-num";
+    const w = mondayStr ? semesterWeekOn(mondayStr) : null;
+    if (w) cell.textContent = w.isBreak ? "Brk" : `W${w.week}`;
+    calGrid.append(cell);
+  };
+
+  const mondayOfRow = (index) => {
+    // index = position of the row's first day cell in the month (0-based
+    // counting blanks); the row's Monday is that day itself
+    const day = new Date(calYear, calMonth, 1 - leadingBlanks + index);
+    return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+  };
+
+  // First row's week cell comes before the leading blanks
+  appendWeekCell(mondayOfRow(0));
   for (let i = 0; i < leadingBlanks; i++) {
     const blank = document.createElement("div");
     blank.className = "cal-day empty-day";
@@ -2142,6 +2180,12 @@ function renderCalendar() {
     });
 
     calGrid.append(cell);
+
+    // Start of a new week row: next day is a Monday -> week cell first
+    const dayPos = leadingBlanks + d; // 0-based grid position of day d
+    if ((dayPos + 1) % 7 === 0 && d < daysInMonth) {
+      appendWeekCell(mondayOfRow(dayPos + 1));
+    }
   }
 
   renderLegend();
