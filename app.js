@@ -2078,37 +2078,35 @@ function renderCalendar() {
   const first = new Date(calYear, calMonth, 1);
   const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
   const leadingBlanks = (first.getDay() + 6) % 7; // Monday-first grid
-
-  // The grid runs in 8-cell rows: one week-number cell + 7 day cells.
-  // Each Monday's cell is preceded by the week label for that row.
-  const appendWeekCell = (mondayStr) => {
-    const cell = document.createElement("div");
-    cell.className = "cal-week-num";
-    const w = mondayStr ? semesterWeekOn(mondayStr) : null;
-    if (w) cell.textContent = w.isBreak ? "Brk" : `W${w.week}`;
-    calGrid.append(cell);
-  };
-
-  const mondayOfRow = (index) => {
-    // index = position of the row's first day cell in the month (0-based
-    // counting blanks); the row's Monday is that day itself
-    const day = new Date(calYear, calMonth, 1 - leadingBlanks + index);
-    return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
-  };
-
-  // First row's week cell comes before the leading blanks
-  appendWeekCell(mondayOfRow(0));
-  for (let i = 0; i < leadingBlanks; i++) {
-    const blank = document.createElement("div");
-    blank.className = "cal-day empty-day";
-    calGrid.append(blank);
-  }
+  // Full weeks of 7 day-slots each (leading + trailing blanks included), so
+  // every grid row is exactly: 1 week-label cell + 7 day cells
+  const totalSlots = Math.ceil((leadingBlanks + daysInMonth) / 7) * 7;
 
   // Highlighted card -> tint days from today to its due date with its subject color
   const highlighted = items.find((i) => i.id === highlightedId && !i.done);
   const today = todayStr();
 
-  for (let d = 1; d <= daysInMonth; d++) {
+  for (let slot = 0; slot < totalSlots; slot++) {
+    // Every 7 day-slots, the row starts with the week-label cell
+    if (slot % 7 === 0) {
+      const monday = new Date(calYear, calMonth, 1 - leadingBlanks + slot);
+      const mondayStr = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, "0")}-${String(monday.getDate()).padStart(2, "0")}`;
+      const weekCell = document.createElement("div");
+      weekCell.className = "cal-week-num";
+      const w = semesterWeekOn(mondayStr);
+      if (w) weekCell.textContent = w.isBreak ? "Brk" : `W${w.week}`;
+      calGrid.append(weekCell);
+    }
+
+    // Day number for this slot, or blank for days outside the month
+    const d = slot - leadingBlanks + 1;
+    if (d < 1 || d > daysInMonth) {
+      const blank = document.createElement("div");
+      blank.className = "cal-day empty-day";
+      calGrid.append(blank);
+      continue;
+    }
+
     const key = `${calYear}-${String(calMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     const cell = document.createElement("div");
     cell.className = "cal-day";
@@ -2180,12 +2178,6 @@ function renderCalendar() {
     });
 
     calGrid.append(cell);
-
-    // Start of a new week row: next day is a Monday -> week cell first
-    const dayPos = leadingBlanks + d; // 0-based grid position of day d
-    if ((dayPos + 1) % 7 === 0 && d < daysInMonth) {
-      appendWeekCell(mondayOfRow(dayPos + 1));
-    }
   }
 
   renderLegend();

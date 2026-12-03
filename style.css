@@ -64,8 +64,8 @@ body {
   font-weight: var(--weight-normal);
   background: var(--bg);
   color: var(--text);
-  /* room for the bottom nav + the FAB floating above it */
-  padding-bottom: calc(160px + env(safe-area-inset-bottom));
+  /* room for the fixed bottom nav bar (the + lives inside it now) */
+  padding-bottom: calc(110px + env(safe-area-inset-bottom));
   position: relative;
   min-height: 100vh;
 }
@@ -130,6 +130,15 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
+}
+
+/* Chips column: right-aligned so both chips line up with the big date */
+.header-chips {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .header-date {
@@ -299,19 +308,22 @@ body {
   color: var(--muted);
 }
 
-/* ---- Bottom navigation (List / Calendar) ---- */
+/* ---- Bottom navigation: List | + | Calendar in equal thirds ---- */
 .bottom-nav {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
   z-index: 60;
-  display: flex;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  align-items: center;
+  padding: 8px 14px calc(8px + env(safe-area-inset-bottom));
   background: var(--bg);
   border-top: var(--border);
+  max-width: 560px;
+  margin: 0 auto;
 }
 
 .bottom-nav-btn {
@@ -320,7 +332,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  width: 108px;
+  width: 100%;
   padding: 6px 8px;
   font-size: 0.72rem;
   font-weight: var(--weight-bold);
@@ -338,6 +350,34 @@ body {
 .bottom-nav-btn.active {
   color: var(--ink);
   background: var(--accent);
+}
+
+/* Round yellow + in the middle of the bar, slightly raised */
+.bottom-add {
+  justify-self: center;
+  width: 52px;
+  height: 52px;
+  margin-top: -26px; /* raised above the bar's top edge */
+  border-radius: var(--radius-round);
+  border: var(--border);
+  background: var(--fab-accent);
+  color: var(--ink);
+  font-size: 1.7rem;
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  font-family: inherit;
+}
+
+.bottom-add:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.bottom-add:active {
+  transform: translate(2px, 2px);
+  box-shadow: var(--shadow-none);
 }
 
 /* Small red badge with the overdue count on the List button */
@@ -755,43 +795,7 @@ main {
   padding: 14px 0 6px;
 }
 
-/* ---- FAB ---- */
-/* Always fixed: floats just above the bottom nav bar. */
-.fab {
-  position: fixed;
-  right: var(--fab-margin);
-  bottom: calc(88px + env(safe-area-inset-bottom) + var(--fab-margin));
-  width: var(--fab-size);
-  height: var(--fab-size);
-  border-radius: var(--radius-round);
-  border: var(--border);
-  background: var(--fab-accent);
-  color: var(--ink);
-  font-size: 1.8rem;
-  font-weight: var(--weight-bold);
-  line-height: 1;
-  cursor: pointer;
-  box-shadow: var(--shadow);
-  z-index: 50;
-}
-
-/* On laptops, align with the right edge of the 560px content column
-   instead of the far corner of the screen. Still fixed while scrolling. */
-@media (min-width: 700px) {
-  .fab {
-    right: calc(50% - 280px + var(--fab-margin));
-  }
-}
-
-.fab:hover {
-  transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 var(--ink);
-}
-
-.fab:active {
-  transform: translate(2px, 2px);
-  box-shadow: var(--shadow-none);
-}
+/* ---- Old floating FAB: removed (the + now lives in the bottom nav) ---- */
 
 /* ---- Modal ---- */
 .modal-overlay {
@@ -960,10 +964,11 @@ textarea:focus {
   background: var(--accent);
 }
 
-/* 24px week-number column + 7 day columns; the weekday header matches it */
+/* One 8-column grid: 24px week column + 7 day columns. The weekday header
+   row uses the same template: empty corner cell, then Mon..Sun. */
 .cal-weekdays {
   display: grid;
-  grid-template-columns: var(--cal-week-col) repeat(7, 1fr);
+  grid-template-columns: var(--cal-week-col) repeat(7, minmax(0, 1fr));
   text-align: center;
   font-size: 0.72rem;
   font-weight: var(--weight-bold);
@@ -978,7 +983,7 @@ textarea:focus {
 
 .cal-grid {
   display: grid;
-  grid-template-columns: var(--cal-week-col) repeat(7, 1fr);
+  grid-template-columns: var(--cal-week-col) repeat(7, minmax(0, 1fr));
   gap: 3px;
   align-items: stretch;
 }
@@ -1292,11 +1297,13 @@ textarea:focus {
 }
 
 /* ---- FAB menu (Type it myself / Paste a message) ---- */
+/* Opens above the + in the bottom nav bar */
 .fab-menu {
   position: fixed;
-  right: var(--fab-margin);
-  bottom: calc(88px + env(safe-area-inset-bottom) + var(--fab-margin) + var(--fab-size) + 12px);
-  z-index: 50;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  z-index: 70;
   display: flex;
   flex-direction: column;
   background: var(--card);
@@ -1304,12 +1311,7 @@ textarea:focus {
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   overflow: hidden;
-}
-
-@media (min-width: 700px) {
-  .fab-menu {
-    right: calc(50% - 280px + var(--fab-margin));
-  }
+  min-width: 190px;
 }
 
 .fab-menu-option {
