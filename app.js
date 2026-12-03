@@ -70,6 +70,7 @@ const calDayEmpty = document.getElementById("cal-day-empty");
 const calComingUp = document.getElementById("cal-coming-up");
 const calComingUpList = document.getElementById("cal-coming-up-list");
 const calComingUpEmpty = document.getElementById("cal-coming-up-empty");
+const addAllBtn = document.getElementById("add-all-btn");
 
 // ---------- Subject colors ----------
 // 10 distinct colors in rainbow order. Each new subject gets the next unused
@@ -156,18 +157,18 @@ function subjectLabel(name) {
   return n === "OTHER" ? "Other" : n;
 }
 
-// Phone calendar cells are tiny: show the 4 digits of the subject code
-// (KOM3207 -> "3207") so same-prefix codes stay distinguishable. Laptops
-// get the full code.
+// Calendar chip text: the chip's color already identifies the subject, so the
+// label shows a short version of the item TITLE ("Test 2", "Kuiz 2"), cut
+// with "…" when too long. Phones get ~6 characters.
 function isPhoneViewport() {
   return window.matchMedia("(max-width: 699px)").matches;
 }
 
-function calChipLabel(subject) {
-  const label = subjectLabel(subject);
-  if (!isPhoneViewport()) return label;
-  const digits = label.match(/\d{4}/);
-  return digits ? digits[0] : label.slice(-4);
+function calChipLabel(item) {
+  const title = (item.title || "").trim();
+  const max = isPhoneViewport() ? 6 : 12;
+  if (title.length <= max) return title;
+  return title.slice(0, Math.max(1, max - 1)) + "…";
 }
 
 // ---------- UI state (last open tab + calendar position) ----------
@@ -322,32 +323,214 @@ function daysLeft(item) {
   return Math.ceil((getDue(item) - Date.now()) / (24 * 60 * 60 * 1000));
 }
 
+// ---------- Reminders (external calendars & WhatsApp) ----------
+// Notifications live in the user's calendar app, so they fire even when
+// DueDue is closed. Every event carries 2 alarms: 1 day and 3 hours before.
+const ALARM_OFFSETS_MS = [-24 * 60 * 60 * 1000, -3 * 60 * 60 * 1000];
+
+function itemFullTitle(item) {
+  // "[SUBJECT] title" — the same label Google Calendar and the .ics files use
+  const code = normalizeSubject(item.subject);
+  return code === "OTHER" ? item.title : `${code} ${item.title}`;
+}
+
+// "Fri 11 Dec, 11:59pm" / "Sat 12 Dec" — for the WhatsApp message
+function formatDueShort(item) {
+  const d = new Date(`${item.date}T${item.time || "00:00"}`);
+  const dateStr = d.toLocaleDateString(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+  if (!item.time) return dateStr;
+  const timeStr = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return `${dateStr}, ${timeStr}`;
+}
+
+function icsEscape(text) {
+  // Backslash, semicolon and comma are special in .ics text values
+  return String(text || "")
+    .replace(/\\/g, "\\\\")
+    .replace(/;/g, "\\;")
+    .replace(/,/g, "\\,")
+    .replace(/\r?\n/g, "\\n");
+}
+
+// UTC timestamp "YYYYMMDDTHHMMSSZ" from a local Date
+function icsUtcStamp(date) {
+  return (
+    String(date.getUTCFullYear()).padStart(4, "0") +
+    String(date.getUTCMonth() + 1).padStart(2, "0") +
+    String(date.getUTCDate()).padStart(2, "0") +
+    "T" +
+    String(date.getUTCHours()).padStart(2, "0") +
+    String(date.getUTCMinutes()).padStart(2, "0") +
+    String(date.getUTCSeconds()).padStart(2, "0") +
+    "Z"
+  );
+}
+
+function icsFoldLine(line) {
+  // RFC 5545: lines longer than 75 octets continue on the next line
+  // starting with a space
+  if (line.length <= 74) return line;
+  const parts = [];
+  let rest = line;
+  parts.push(rest.slice(0, 74));
+  rest = rest.slice(74);
+  while (rest.length > 0) {
+    parts.push(" " + rest.slice(0, 73));
+    rest = rest.slice(73);
+  }
+  return parts.join("\r\n");
+}
+
+// One VEVENT with the 2 alarms (1 day + 3 hours before the due moment)
+function icsEventFor(item) {
+  const due = getDue(item);
+  const lines = [
+    "BEGIN:VEVENT",
+    `UID:${item.id}@duedue`,
+    `DTSTAMP:${icsUtcStamp(new Date())}`,
+    `DTSTART:${icsUtcStamp(due)}`,
+    `DTEND:${icsUtcStamp(new Date(due.getTime() + 30 * 60 * 1000))}`,
+    `SUMMARY:${icsEscape(itemFullTitle(item))}`,
+  ];
+  if (item.notes) lines.push(`DESCRIPTION:${icsEscape(item.notes)}`);
+  const type = (item.type || "").trim();
+  if (type) lines.push(`CATEGORIES:${icsEscape(type)}`);
+  for (const offset of ALARM_OFFSETS_MS) {
+    const triggerAt = new Date(due.getTime() + offset);
+    // Skip an alarm already in the past (e.g. an item due in 2 hours)
+    if (triggerAt.getTime() <= Date.now()) continue;
+    const label = offset === ALARM_OFFSETS_MS[0] ? "1 day before" : "3 hours before";
+    lines.push(
+      "BEGIN:VALARM",
+      `ACTION:DISPLAY`,
+      `DESCRIPTION:${icsEscape(`Reminder: ${itemFullTitle(item)} (${label})`)}`,
+      `TRIGGER;VALUE=DATE-TIME:${icsUtcStamp(triggerAt)}`,
+      "END:VALARM"
+    );
+  }
+  lines.push("END:VEVENT");
+  return lines.map(icsFoldLine).join("\r\n");
+}
+
+function icsCalendarFor(itemList, name) {
+  const events = itemList.map(icsEventFor).join("\r\n");
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//DueDue//Assignment Tracker//EN",
+    "CALSCALE:GREGORIAN",
+    `X-WR-CALNAME:${icsEscape(name)}`,
+    ...events.split("\r\n"),
+    "END:VCALENDAR",
+  ].join("\r\n");
+}
+
+function downloadIcs(itemList, fileName, calendarName) {
+  const blob = new Blob([icsCalendarFor(itemList, calendarName)], {
+    type: "text/calendar;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+// Opens Google Calendar's template pre-filled with title, due date/time and notes
+function openGoogleCalendar(item) {
+  const due = getDue(item);
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: itemFullTitle(item),
+    dates: `${icsUtcStamp(due)}/${icsUtcStamp(new Date(due.getTime() + 30 * 60 * 1000))}`,
+  });
+  if (item.notes) params.set("details", item.notes);
+  if (item.type) params.set("location", item.type);
+  window.open(
+    `https://calendar.google.com/calendar/render?${params.toString()}`,
+    "_blank",
+    "noopener"
+  );
+}
+
+// wa.me share link with a ready-made reminder message for the group chat
+function whatsappHref(item) {
+  const left = countdown(item).toLowerCase();
+  const message =
+    `📌 Reminder: ${itemFullTitle(item)} is due ${formatDueShort(item)} (${left}). ` +
+    `Let's finish our parts! — sent from DueDue`;
+  return `https://wa.me/?text=${encodeURIComponent(message)}`;
+}
+
+// Header button: one .ics with every not-done item due within the next 60 days
+function addAllToCalendar() {
+  const now = new Date();
+  const in60Days = new Date(now.getTime() + 60 * 24 * 60 * 60 * 1000);
+  const upcoming = items
+    .filter((i) => !i.done && getDue(i) >= now && getDue(i) <= in60Days)
+    .sort((a, b) => getDue(a) - getDue(b));
+
+  if (upcoming.length === 0) {
+    alert("Nothing to add — no unfinished assignments due in the next 60 days.");
+    return;
+  }
+  downloadIcs(upcoming, "duedue-assignments.ics", "DueDue assignments");
+}
+
 function createIcon(name, title, ariaLabel, onClick) {
   const button = document.createElement("button");
   button.className = "icon-btn";
   button.title = title;
   button.setAttribute("aria-label", ariaLabel);
   button.addEventListener("click", onClick);
+  button.append(createIconSvg(name));
+  return button;
+}
 
-  // Simple black line icons (16x16, stroke = currentColor)
-  const paths = {
-    pencil:
-      '<path d="M11.3 2.2c.5-.5 1.2-.5 1.7 0l.8.8c.5.5.5 1.2 0 1.7L5.1 13.4l-2.5.5.5-2.5 8.2-9.2z" fill="none" stroke-width="1.5"/>',
-    trash:
-      '<path d="M2.5 4h11M6.5 2h3M4 4l.7 9.3c0 .4.4.7.8.7h4c.4 0 .8-.3.8-.7L11 4M6.5 7v4M9.5 7v4" fill="none" stroke-width="1.5"/>',
-  };
-  // Per-icon tints (edit = wood brown, delete = cyan); hover keeps the theme yellow
-  const iconColors = { pencil: "#A0693B", trash: "#00796B" };
+// Simple black line icons (16x16, stroke = currentColor)
+const ICON_PATHS = {
+  pencil:
+    '<path d="M11.3 2.2c.5-.5 1.2-.5 1.7 0l.8.8c.5.5.5 1.2 0 1.7L5.1 13.4l-2.5.5.5-2.5 8.2-9.2z" fill="none" stroke-width="1.5"/>',
+  trash:
+    '<path d="M2.5 4h11M6.5 2h3M4 4l.7 9.3c0 .4.4.7.8.7h4c.4 0 .8-.3.8-.7L11 4M6.5 7v4M9.5 7v4" fill="none" stroke-width="1.5"/>',
+  bell:
+    '<path d="M8 2C5.8 2 4.4 3.8 4.4 6.2v3L3 11.5h10l-1.4-2.3v-3C11.6 3.8 10.2 2 8 2z" fill="none" stroke-width="1.5"/>' +
+    '<path d="M6.5 13a1.5 1.5 0 0 0 3 0" fill="none" stroke-width="1.5"/>',
+  whatsapp:
+    '<path d="M8 2.3a5.6 5.6 0 0 0-4.8 8.4L2.4 13.6l3-.8A5.6 5.6 0 1 0 8 2.3z" fill="none" stroke-width="1.5"/>' +
+    '<path d="M9.8 5.9c.3.4.2 1-.2 1.3l-.4.4c.2.5.6 1 1.1 1.2l.4-.4c.4-.4 1-.4 1.3 0l.2.3c.3.4.2 1-.2 1.3-.5.4-1.2.5-1.8.2-1-.5-1.9-1.3-2.4-2.3-.3-.6-.2-1.3.2-1.8l.4-.4c.4-.3 1-.2 1.4.2z" fill="none" stroke-width="1.2"/>',
+  dots:
+    '<circle cx="3.2" cy="8" r="1.3" fill="currentColor" stroke="none"/>' +
+    '<circle cx="8" cy="8" r="1.3" fill="currentColor" stroke="none"/>' +
+    '<circle cx="12.8" cy="8" r="1.3" fill="currentColor" stroke="none"/>',
+  gcal:
+    '<rect x="2.5" y="3.5" width="11" height="10" rx="1" fill="none" stroke-width="1.5"/>' +
+    '<path d="M2.5 6.5h11M5.5 2v2M10.5 2v2" fill="none" stroke-width="1.5"/>',
+  phone:
+    '<rect x="5" y="2" width="6" height="12" rx="1" fill="none" stroke-width="1.5"/>' +
+    '<path d="M7.3 12.2h1.4" fill="none" stroke-width="1.5"/>',
+};
+
+// Per-icon tints (edit = wood brown, delete = cyan); hover keeps the theme yellow
+const ICON_COLORS = { pencil: "#A0693B", trash: "#00796B" };
+
+function createIconSvg(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
   svg.setAttribute("width", "16");
   svg.setAttribute("height", "16");
   svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", iconColors[name] || "currentColor");
+  svg.setAttribute("stroke", ICON_COLORS[name] || "currentColor");
   svg.setAttribute("aria-hidden", "true");
-  svg.innerHTML = paths[name];
-  button.append(svg);
-  return button;
+  svg.innerHTML = ICON_PATHS[name] || "";
+  return svg;
 }
 
 // ---------- Compact card ----------
@@ -457,7 +640,13 @@ function createCard(item) {
     if (confirm(`Delete "${item.title}"?`)) deleteItem(item.id);
   });
 
-  actions.append(checkBtn, editBtn, deleteBtn);
+  // "⋯": reminders menu (Google Calendar, phone .ics, WhatsApp group message)
+  const dotsBtn = createIcon("dots", "Reminders", `Reminders for "${item.title}"`, (e) => {
+    e.stopPropagation();
+    openRemindMenu(li, item);
+  });
+
+  actions.append(checkBtn, editBtn, deleteBtn, dotsBtn);
   li.append(body, due, actions);
 
   // Tap the card body -> tint calendar days from today to this due date
@@ -469,6 +658,86 @@ function createCard(item) {
 
   return li;
 }
+
+// ---------- Per-card "⋯" reminders menu ----------
+// Small popover anchored to the card's "⋯" button: "Remind me" (Google
+// Calendar link or .ics download) and "Remind group" (WhatsApp message).
+let remindMenuEl = null;
+
+function closeRemindMenu() {
+  if (remindMenuEl) {
+    remindMenuEl.remove();
+    remindMenuEl = null;
+  }
+}
+
+function remindMenuOption(iconName, label, description, onClick) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "remind-menu-option";
+
+  const icon = document.createElement("span");
+  icon.className = "remind-menu-icon";
+  icon.append(createIconSvg(iconName));
+
+  const text = document.createElement("span");
+  text.className = "remind-menu-text";
+  const main = document.createElement("span");
+  main.textContent = label;
+  const sub = document.createElement("span");
+  sub.className = "remind-menu-sub";
+  sub.textContent = description;
+  text.append(main, sub);
+
+  btn.append(icon, text);
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeRemindMenu();
+    onClick();
+  });
+  return btn;
+}
+
+function openRemindMenu(card, item) {
+  const wasOpen = remindMenuEl && remindMenuEl.parentElement === card;
+  closeRemindMenu();
+  if (wasOpen) return; // tapping "⋯" again just closes it
+
+  const dotsBtn = card.querySelector(".item-actions .icon-btn:last-child");
+  const menu = document.createElement("div");
+  menu.className = "remind-menu";
+  menu.setAttribute("role", "menu");
+
+  menu.append(
+    remindMenuOption("gcal", "Google Calendar", "Open a pre-filled event", () =>
+      openGoogleCalendar(item)
+    ),
+    remindMenuOption("phone", "Phone calendar (.ics)", "Download with 2 alarms", () =>
+      downloadIcs([item], `duedue-${item.id}.ics`, itemFullTitle(item))
+    ),
+    remindMenuOption("whatsapp", "Remind group", "Send a WhatsApp message", () =>
+      window.open(whatsappHref(item), "_blank", "noopener")
+    )
+  );
+
+  dotsBtn.append(menu);
+  remindMenuEl = menu;
+}
+
+// Tap outside the menu (or pick an option) -> close it. The "⋯" click that
+// opens the menu lands inside the button, so that target is accepted too.
+document.addEventListener("click", (e) => {
+  if (!remindMenuEl) return;
+  if (remindMenuEl.contains(e.target)) return;
+  if (remindMenuEl.parentElement && remindMenuEl.parentElement.contains(e.target)) return;
+  closeRemindMenu();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeRemindMenu();
+});
+
+addAllBtn.addEventListener("click", addAllToCalendar);
 
 function isOverdue(item) {
   return !item.done && getDue(item) < Date.now();
@@ -1403,8 +1672,9 @@ function renderCalendar() {
         const c = subjectColor(i.subject);
         chip.style.background = c;
         chip.style.color = readableTextOn(c);
-        // Phone: 4 digits (KOM3207 -> "3207"); laptop: full code
-        chip.textContent = calChipLabel(i.subject);
+        // Color identifies the subject -> show a short item title instead
+        chip.textContent = calChipLabel(i);
+        chip.title = `${subjectLabel(i.subject)} · ${i.title}`;
         chips.append(chip);
       });
       if (openItems.length > 2) {
@@ -1689,6 +1959,7 @@ document.getElementById("cal-today").addEventListener("click", () => {
 // ---------- Render all ----------
 // Always renders BOTH tabs so they can never drift apart, whatever changed.
 function render() {
+  closeRemindMenu(); // the old menu's card may have been re-rendered away
   renderHeader();
   renderList();
   refreshSubjectSuggestions();
