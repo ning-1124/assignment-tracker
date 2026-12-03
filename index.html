@@ -51,23 +51,36 @@
 
         <div class="cal-legend" id="cal-legend"></div>
 
-        <div class="cal-coming-up">
+        <div class="cal-coming-up" id="cal-coming-up">
           <h3 class="cal-coming-up-title">Coming up</h3>
           <ul id="cal-coming-up-list" class="card-list"></ul>
           <p id="cal-coming-up-empty" class="empty">No upcoming assignments.</p>
         </div>
 
         <div id="cal-day-panel" class="hidden">
-          <h2 id="cal-day-title"></h2>
+          <div class="cal-day-head">
+            <h2 id="cal-day-title"></h2>
+            <button class="cal-back-btn" id="cal-back-btn">✕ Back to coming up</button>
+          </div>
           <ul id="cal-day-list" class="card-list"></ul>
-          <p id="cal-day-empty" class="empty hidden">No assignments due this day.</p>
+          <p id="cal-day-empty" class="empty hidden">Nothing due this day.</p>
         </div>
       </section>
     </main>
   </div>
 
   <!-- Floating add button -->
-  <button class="fab" id="fab" aria-label="Add new assignment">+</button>
+  <button class="fab" id="fab" aria-label="Add new assignment" aria-expanded="false">+</button>
+
+  <!-- Menu: how to add -->
+  <div class="fab-menu hidden" id="fab-menu">
+    <button class="fab-menu-option" id="fab-type-option">
+      <span class="fab-menu-icon" aria-hidden="true">✎</span> Type it myself
+    </button>
+    <button class="fab-menu-option" id="fab-ai-option">
+      <span class="fab-menu-icon" aria-hidden="true">✨</span> Paste a message (AI)
+    </button>
+  </div>
 
   <!-- ===== Popup form ===== -->
   <div class="modal-overlay hidden" id="modal-overlay">
@@ -113,6 +126,45 @@
           <button type="submit" id="submit-btn" class="btn primary">Save</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ===== AI popup: paste a message, find the deadlines ===== -->
+  <div class="modal-overlay hidden" id="ai-modal-overlay">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ai-modal-title">
+      <div class="modal-head">
+        <h2 id="ai-modal-title">Paste a message</h2>
+        <button class="icon-btn" id="ai-modal-close" aria-label="Close">✕</button>
+      </div>
+
+      <!-- Step 1: paste the text -->
+      <div id="ai-step-paste">
+        <label for="ai-text">Lecturer's message</label>
+        <textarea id="ai-text" rows="7" placeholder="Paste a WhatsApp message, email or assignment brief..."></textarea>
+
+        <div class="form-buttons">
+          <button type="button" id="ai-cancel-btn" class="btn secondary">Cancel</button>
+          <button type="button" id="ai-find-btn" class="btn primary">Find deadlines</button>
+        </div>
+      </div>
+
+      <!-- Step 2: loading -->
+      <div id="ai-step-loading" class="hidden">
+        <div class="ai-loading">
+          <span class="ai-spinner" aria-hidden="true"></span>
+          <span>Reading your message...</span>
+        </div>
+      </div>
+
+      <!-- Step 3: review the found items -->
+      <div id="ai-step-review" class="hidden">
+        <p id="ai-review-msg" class="ai-review-msg">Almost there! Check these before saving:</p>
+        <ul id="ai-preview-list" class="ai-preview-list"></ul>
+        <div class="form-buttons">
+          <button type="button" id="ai-back-btn" class="btn secondary">Try again</button>
+          <button type="button" id="ai-add-btn" class="btn primary">Add selected</button>
+        </div>
+      </div>
     </div>
   </div>
 

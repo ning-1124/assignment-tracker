@@ -1,6 +1,10 @@
 const STORAGE_KEY = "assignmentTrackerItems"; // unchanged so old data keeps working
 const UI_STATE_KEY = "assignmentTrackerUiState"; // last tab + calendar position
 
+// Google Apps Script web app (apps-script/Code.gs) that asks the ILMU API to
+// find deadlines in a pasted message. Deploy it, then paste its /exec URL here.
+const AI_URL = "https://script.google.com/macros/s/AKfycbxPL0NPdYWzmpLRPm6Ytn2onSxQhqsJZsf_TESBqqN0mdlDU1zwMD81mHFLeB9pS8Vylg/exec";
+
 // ---------- DOM ----------
 const todayDateEl = document.getElementById("today-date");
 const headerSummaryEl = document.getElementById("header-summary");
@@ -28,13 +32,32 @@ const fields = {
 };
 const subjectSuggestions = document.getElementById("subject-suggestions");
 
+// AI paste popup elements
+const fabMenu = document.getElementById("fab-menu");
+const fabTypeOption = document.getElementById("fab-type-option");
+const fabAiOption = document.getElementById("fab-ai-option");
+const aiModalOverlay = document.getElementById("ai-modal-overlay");
+const aiModalClose = document.getElementById("ai-modal-close");
+const aiStepPaste = document.getElementById("ai-step-paste");
+const aiStepLoading = document.getElementById("ai-step-loading");
+const aiStepReview = document.getElementById("ai-step-review");
+const aiTextArea = document.getElementById("ai-text");
+const aiFindBtn = document.getElementById("ai-find-btn");
+const aiCancelBtn = document.getElementById("ai-cancel-btn");
+const aiReviewMsg = document.getElementById("ai-review-msg");
+const aiPreviewList = document.getElementById("ai-preview-list");
+const aiBackBtn = document.getElementById("ai-back-btn");
+const aiAddBtn = document.getElementById("ai-add-btn");
+
 const calGrid = document.getElementById("cal-grid");
 const calMonthLabel = document.getElementById("cal-month-label");
 const calLegend = document.getElementById("cal-legend");
 const calDayPanel = document.getElementById("cal-day-panel");
 const calDayTitle = document.getElementById("cal-day-title");
+const calBackBtn = document.getElementById("cal-back-btn");
 const calDayList = document.getElementById("cal-day-list");
 const calDayEmpty = document.getElementById("cal-day-empty");
+const calComingUp = document.getElementById("cal-coming-up");
 const calComingUpList = document.getElementById("cal-coming-up-list");
 const calComingUpEmpty = document.getElementById("cal-coming-up-empty");
 
@@ -202,12 +225,14 @@ function createIcon(name, title, ariaLabel, onClick) {
     trash:
       '<path d="M2.5 4h11M6.5 2h3M4 4l.7 9.3c0 .4.4.7.8.7h4c.4 0 .8-.3.8-.7L11 4M6.5 7v4M9.5 7v4" fill="none" stroke-width="1.5"/>',
   };
+  // Per-icon tints (edit = wood brown, delete = cyan); hover keeps the theme yellow
+  const iconColors = { pencil: "#A0693B", trash: "#00796B" };
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
   svg.setAttribute("width", "16");
   svg.setAttribute("height", "16");
   svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke", iconColors[name] || "currentColor");
   svg.setAttribute("aria-hidden", "true");
   svg.innerHTML = paths[name];
   button.append(svg);
@@ -402,8 +427,32 @@ function closeModal() {
 }
 
 fab.addEventListener("click", () => {
+  const open = fabMenu.classList.toggle("hidden");
+  fab.setAttribute("aria-expanded", String(!open));
+});
+
+// Choose an option -> close the menu and open the right flow
+fabTypeOption.addEventListener("click", () => {
+  closeFabMenu();
   cancelEdit();
   openModal();
+});
+
+fabAiOption.addEventListener("click", () => {
+  closeFabMenu();
+  openAiModal();
+});
+
+function closeFabMenu() {
+  fabMenu.classList.add("hidden");
+  fab.setAttribute("aria-expanded", "false");
+}
+
+// Tap outside the menu (or pick an option) -> close it
+document.addEventListener("click", (e) => {
+  if (fabMenu.classList.contains("hidden")) return;
+  if (e.target === fab || fabMenu.contains(e.target)) return;
+  closeFabMenu();
 });
 
 modalClose.addEventListener("click", closeModal);
@@ -414,9 +463,10 @@ modalOverlay.addEventListener("click", (e) => {
 });
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !modalOverlay.classList.contains("hidden")) {
-    closeModal();
-  }
+  if (e.key !== "Escape") return;
+  if (!modalOverlay.classList.contains("hidden")) closeModal();
+  if (!aiModalOverlay.classList.contains("hidden")) closeAiModal();
+  closeFabMenu();
 });
 
 function refreshSubjectSuggestions() {
@@ -474,6 +524,229 @@ form.addEventListener("submit", (e) => {
   saveItems();
   closeModal();
   render();
+});
+
+// ---------- AI paste popup ----------
+const AI_TYPES = ["assignment", "test", "quiz", "presentation", "event"];
+
+function openAiModal() {
+  aiModalOverlay.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+  showAiStep("paste");
+  aiTextArea.focus();
+}
+
+function closeAiModal() {
+  aiModalOverlay.classList.add("hidden");
+  document.body.style.overflow = "";
+}
+
+function showAiStep(step) {
+  aiStepPaste.classList.toggle("hidden", step !== "paste");
+  aiStepLoading.classList.toggle("hidden", step !== "loading");
+  aiStepReview.classList.toggle("hidden", step !== "review");
+}
+
+aiModalClose.addEventListener("click", closeAiModal);
+aiCancelBtn.addEventListener("click", closeAiModal);
+
+aiModalOverlay.addEventListener("click", (e) => {
+  if (e.target === aiModalOverlay) closeAiModal();
+});
+
+aiBackBtn.addEventListener("click", () => showAiStep("paste"));
+
+aiFindBtn.addEventListener("click", async () => {
+  const text = aiTextArea.value.trim();
+  if (!text) {
+    aiTextArea.focus();
+    return;
+  }
+  if (AI_URL === "PASTE_APPS_SCRIPT_URL_HERE") {
+    showAiError("The AI helper isn't set up yet — ask the app's owner to add the Apps Script URL in app.js.");
+    return;
+  }
+
+  showAiStep("loading");
+  aiFindBtn.disabled = true;
+  try {
+    // text/plain, not application/json: Apps Script accepts it without CORS preflight
+    const res = await fetch(AI_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ text, today: todayStr() }),
+    });
+    if (!res.ok) throw new Error(`Server replied ${res.status}`);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    if (!Array.isArray(data) || data.length === 0) {
+      showAiError("No deadlines found in that message. Try pasting more of it, or check the wording.");
+      return;
+    }
+    renderAiPreview(data);
+    showAiStep("review");
+  } catch (err) {
+    showAiError(`Couldn't read the message (${err.message || "network error"}). Check your connection and try again.`);
+  } finally {
+    aiFindBtn.disabled = false;
+  }
+});
+
+// Error / nothing found -> friendly message on the review step, "Try again" goes back
+function showAiError(message) {
+  aiReviewMsg.textContent = message;
+  aiPreviewList.innerHTML = "";
+  aiAddBtn.classList.add("hidden");
+  showAiStep("review");
+}
+
+function renderAiPreview(found) {
+  aiReviewMsg.textContent =
+    found.length === 1
+      ? "Found 1 deadline — check it before saving:"
+      : `Found ${found.length} deadlines — check them before saving:`;
+  aiAddBtn.classList.remove("hidden");
+  aiPreviewList.innerHTML = "";
+
+  found.forEach((raw, index) => {
+    const item = normalizeAiItem(raw, index);
+    aiPreviewList.append(createAiPreviewRow(item, index));
+  });
+}
+
+function normalizeAiItem(raw, index) {
+  const type = AI_TYPES.includes((raw.type || "").toLowerCase())
+    ? raw.type.charAt(0).toUpperCase() + raw.type.slice(1).toLowerCase()
+    : "";
+  const time = /^\d{2}:\d{2}$/.test(raw.due_time || "") ? raw.due_time : "23:59";
+  return {
+    // Keep the AI fields separate so edits only affect the preview
+    subject: (raw.subject || "").trim(),
+    title: (raw.title || "").trim(),
+    type,
+    due_date: /^\d{4}-\d{2}-\d{2}$/.test(raw.due_date || "") ? raw.due_date : "",
+    due_time: time,
+    notes: (raw.notes || "").trim(),
+  };
+}
+
+function createAiPreviewRow(item, index) {
+  const li = document.createElement("li");
+  li.className = "ai-preview-item";
+
+  // Whole row header is one label: tap anywhere on it to (un)check
+  const head = document.createElement("label");
+  head.className = "ai-preview-head";
+
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  check.className = "ai-check";
+  check.checked = true;
+
+  // Color hint: same square as real cards, from the same subject-hash
+  const swatch = document.createElement("span");
+  swatch.className = "subject-swatch";
+  swatch.style.background = subjectColor(item.subject);
+
+  const headText = document.createElement("span");
+  headText.className = "ai-preview-head-text";
+  headText.textContent = item.title || "Untitled";
+
+  head.append(check, swatch, headText);
+
+  const fieldsWrap = document.createElement("div");
+  fieldsWrap.className = "ai-fields";
+
+  const subjectInput = aiInput(index, "subject", item.subject, "Subject code");
+  const titleInput = aiInput(index, "title", item.title, "Title");
+  const dateInput = aiInput(index, "date", item.due_date, "");
+  dateInput.type = "date";
+
+  const timeInput = aiInput(index, "time", item.due_time, "");
+  timeInput.type = "time";
+
+  const typeSelect = document.createElement("select");
+  typeSelect.className = "ai-input";
+  typeSelect.dataset.aiField = "type";
+  typeSelect.setAttribute("aria-label", "Type");
+  AI_TYPES.concat("").forEach((t) => {
+    const opt = document.createElement("option");
+    opt.value = t ? t.charAt(0).toUpperCase() + t.slice(1).toLowerCase() : "";
+    opt.textContent = t ? opt.value : "— none —";
+    if (opt.value === item.type) opt.selected = true;
+    typeSelect.append(opt);
+  });
+
+  const notesInput = document.createElement("textarea");
+  notesInput.className = "ai-input";
+  notesInput.dataset.aiField = "notes";
+  notesInput.rows = 2;
+  notesInput.value = item.notes;
+  notesInput.placeholder = "Notes";
+
+  const subjectRow = document.createElement("div");
+  subjectRow.className = "ai-row-2";
+  subjectRow.append(subjectInput, typeSelect);
+
+  const dateRow = document.createElement("div");
+  dateRow.className = "ai-row-2";
+  dateRow.append(dateInput, timeInput);
+
+  fieldsWrap.append(subjectRow, titleInput, dateRow, notesInput);
+
+  li.append(head, fieldsWrap);
+  return li;
+}
+
+function aiInput(index, name, value, placeholder) {
+  const el = document.createElement("input");
+  el.type = "text";
+  el.className = "ai-input";
+  el.dataset.aiField = name;
+  el.value = value || "";
+  if (placeholder) el.placeholder = placeholder;
+  return el;
+}
+
+// "Add selected" -> turn checked preview rows into normal items
+aiAddBtn.addEventListener("click", () => {
+  const rows = [...aiPreviewList.querySelectorAll(".ai-preview-item")];
+  let added = 0;
+
+  rows.forEach((row) => {
+    const check = row.querySelector(".ai-check");
+    if (!check.checked) return;
+
+    const get = (name) =>
+      (row.querySelector(`[data-ai-field="${name}"]`) || {}).value || "";
+    const dateVal = get("date");
+    const titleVal = get("title").trim();
+    if (!titleVal || !dateVal) return; // skip rows the user left incomplete
+
+    items.push({
+      id: uid(),
+      done: false,
+      subject: get("subject").trim().toUpperCase(),
+      title: titleVal,
+      date: dateVal,
+      time: get("time") || "23:59",
+      type: get("type"),
+      notes: get("notes").trim(),
+    });
+    added++;
+  });
+
+  closeAiModal();
+  if (added > 0) {
+    saveItems();
+    aiTextArea.value = "";
+    render();
+  } else {
+    // Nothing valid selected: stay open so the user can fix things
+    aiReviewMsg.textContent =
+      "Nothing was added — every checked item needs at least a title and a date. Fix them below or try again.";
+    aiAddBtn.classList.remove("hidden");
+  }
 });
 
 // ---------- Item actions ----------
@@ -657,6 +930,16 @@ function renderCalendar() {
     }
 
     cell.addEventListener("click", () => {
+      // Same day tapped again -> back to "Coming up"
+      const sameDay =
+        selectedDay &&
+        selectedDay.year === calYear &&
+        selectedDay.month === calMonth &&
+        selectedDay.day === d;
+      if (sameDay) {
+        backToComingUp();
+        return;
+      }
       selectedDay = { year: calYear, month: calMonth, day: d };
       saveUiState();
       renderCalendar();
@@ -707,7 +990,7 @@ function showDayPanel({ year, month, day }) {
 
   const dateObj = new Date(year, month, day);
   calDayTitle.textContent = dateObj.toLocaleDateString(undefined, {
-    weekday: "long",
+    weekday: "short",
     day: "numeric",
     month: "long",
   });
@@ -716,7 +999,18 @@ function showDayPanel({ year, month, day }) {
   calDayEmpty.classList.toggle("hidden", dayItems.length > 0);
   dayItems.forEach((item) => calDayList.append(createCard(item)));
   calDayPanel.classList.remove("hidden");
+  calComingUp.classList.add("hidden");
 }
+
+function backToComingUp() {
+  selectedDay = null;
+  saveUiState();
+  calDayPanel.classList.add("hidden");
+  calComingUp.classList.remove("hidden");
+  renderCalendar();
+}
+
+calBackBtn.addEventListener("click", backToComingUp);
 
 document.getElementById("cal-prev").addEventListener("click", () => {
   calMonth--;
@@ -736,6 +1030,18 @@ document.getElementById("cal-today").addEventListener("click", () => {
   const now = new Date();
   calYear = now.getFullYear();
   calMonth = now.getMonth();
+
+  // Same day tapped again (or already showing it) -> back to "Coming up"
+  const sameDay =
+    selectedDay &&
+    selectedDay.year === calYear &&
+    selectedDay.month === calMonth &&
+    selectedDay.day === now.getDate();
+  if (sameDay) {
+    backToComingUp();
+    return;
+  }
+
   selectedDay = { year: calYear, month: calMonth, day: now.getDate() };
   saveUiState();
   renderCalendar();
