@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=15" />
+  <link rel="stylesheet" href="style.css?v=16" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -20,9 +20,15 @@
   <div class="app">
     <header class="app-header">
       <div class="header-top">
-        <h1 class="app-name"><span class="logo-highlight">Due</span>Due</h1>
+        <div class="header-brand">
+          <h1 class="app-name"><span class="logo-highlight">Due</span>Due</h1>
+          <button id="semester-btn" class="gear-btn" type="button" title="My semester"
+            aria-label="My semester settings">⚙</button>
+        </div>
         <div class="header-info">
-          <div id="today-date" class="today-date"></div>
+          <div id="today-date" class="today-date">
+            <span id="today-date-text"></span><span id="semester-week" class="week-badge hidden"></span>
+          </div>
           <div id="header-summary" class="header-summary"></div>
           <button id="add-all-btn" class="add-all-btn" type="button"
             title="Download one .ics file with every unfinished assignment due in the next 60 days">
@@ -79,7 +85,7 @@
         </div>
       </section>
     </main>
-    <footer class="version-footer" id="version-footer">v15</footer>
+    <footer class="version-footer" id="version-footer">v16</footer>
   </div>
 
   <!-- Floating add button -->
@@ -142,6 +148,54 @@
     </div>
   </div>
 
+  <!-- ===== My semester popup: week 1 + mid-semester break ===== -->
+  <div class="modal-overlay hidden" id="semester-modal-overlay">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="semester-modal-title">
+      <div class="modal-head">
+        <h2 id="semester-modal-title">My semester</h2>
+        <button class="icon-btn" id="semester-modal-close" aria-label="Close">✕</button>
+      </div>
+
+      <form id="semester-form">
+        <label for="sem-week1">Week 1 start date <span class="optional">(a Monday)</span></label>
+        <input type="date" id="sem-week1" required />
+
+        <label for="sem-break">Mid-semester break start date <span class="optional">(optional)</span></label>
+        <input type="date" id="sem-break" />
+
+        <label for="sem-break-weeks">Break weeks</label>
+        <input type="number" id="sem-break-weeks" min="0" max="4" step="1" value="1" required />
+
+        <button type="button" id="sem-upm-btn" class="btn secondary upm-btn">Use UPM Sem 1 2026/27</button>
+
+        <div class="ai-pdf-row">
+          <button type="button" id="sem-upload-btn" class="btn secondary">Upload academic calendar</button>
+          <input type="file" id="sem-upload-input" class="hidden" accept=".pdf,image/*" />
+          <span id="sem-upload-name" class="ai-pdf-name"></span>
+        </div>
+
+        <!-- Step: uploading / reading the calendar -->
+        <div id="sem-step-loading" class="hidden">
+          <div class="ai-loading">
+            <span class="ai-spinner" aria-hidden="true"></span>
+            <span id="sem-loading-text">Reading academic calendar...</span>
+          </div>
+        </div>
+
+        <!-- AI result: check or edit before saving -->
+        <div id="sem-step-result" class="hidden">
+          <p id="sem-result-msg" class="ai-review-msg">Read from your calendar — check before saving:</p>
+          <div id="sem-result-box" class="sem-result-box"></div>
+        </div>
+
+        <div class="form-buttons">
+          <button type="button" id="semester-cancel-btn" class="btn secondary">Cancel</button>
+          <button type="submit" id="semester-save-btn" class="btn primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- ===== AI popup: paste a message, find the deadlines ===== -->
   <div class="modal-overlay hidden" id="ai-modal-overlay">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ai-modal-title">
@@ -198,7 +252,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=15"></script>
+  <script src="app.js?v=16"></script>
   <script>
     // Register the service worker so DueDue works offline and is installable.
     if ("serviceWorker" in navigator) {

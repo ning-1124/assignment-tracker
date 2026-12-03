@@ -6,7 +6,8 @@ const UI_STATE_KEY = "assignmentTrackerUiState"; // last tab + calendar position
 const AI_URL = "https://script.google.com/macros/s/AKfycbxPL0NPdYWzmpLRPm6Ytn2onSxQhqsJZsf_TESBqqN0mdlDU1zwMD81mHFLeB9pS8Vylg/exec";
 
 // ---------- DOM ----------
-const todayDateEl = document.getElementById("today-date");
+const todayDateTextEl = document.getElementById("today-date-text");
+const semesterWeekEl = document.getElementById("semester-week");
 const headerSummaryEl = document.getElementById("header-summary");
 const tabButtons = document.querySelectorAll(".tab");
 const viewList = document.getElementById("view-list");
@@ -71,6 +72,26 @@ const calComingUp = document.getElementById("cal-coming-up");
 const calComingUpList = document.getElementById("cal-coming-up-list");
 const calComingUpEmpty = document.getElementById("cal-coming-up-empty");
 const addAllBtn = document.getElementById("add-all-btn");
+
+// My semester popup elements
+const semesterBtn = document.getElementById("semester-btn");
+const semesterModalOverlay = document.getElementById("semester-modal-overlay");
+const semesterModalClose = document.getElementById("semester-modal-close");
+const semesterForm = document.getElementById("semester-form");
+const semesterSaveBtn = document.getElementById("semester-save-btn");
+const semesterCancelBtn = document.getElementById("semester-cancel-btn");
+const semWeek1Input = document.getElementById("sem-week1");
+const semBreakInput = document.getElementById("sem-break");
+const semBreakWeeksInput = document.getElementById("sem-break-weeks");
+const semUpmBtn = document.getElementById("sem-upm-btn");
+const semUploadBtn = document.getElementById("sem-upload-btn");
+const semUploadInput = document.getElementById("sem-upload-input");
+const semUploadName = document.getElementById("sem-upload-name");
+const semStepLoading = document.getElementById("sem-step-loading");
+const semStepResult = document.getElementById("sem-step-result");
+const semLoadingText = document.getElementById("sem-loading-text");
+const semResultMsg = document.getElementById("sem-result-msg");
+const semResultBox = document.getElementById("sem-result-box");
 
 // ---------- Subject colors ----------
 // 10 distinct colors in rainbow order. Each new subject gets the next unused
@@ -185,6 +206,70 @@ function saveUiState() {
     UI_STATE_KEY,
     JSON.stringify({ tab: activeTab, calYear, calMonth, selectedDay })
   );
+}
+
+// ---------- Semester settings (My semester) ----------
+// Every university has its own calendar, so the week numbers come from the
+// user: Week 1 start (a Monday), mid-semester break start and its length in
+// weeks. The break is not counted as a teaching week. Saved in localStorage.
+const SEMESTER_KEY = "assignmentTrackerSemester";
+// Quick-fill button values: UPM semester 1, 2026/27 session
+const UPM_SEMESTER = { week1_start: "2026-10-05", break_start: "2026-11-09", break_weeks: 1 };
+
+function loadSemester() {
+  let s = null;
+  try {
+    s = JSON.parse(localStorage.getItem(SEMESTER_KEY));
+  } catch {
+    s = null;
+  }
+  if (!s || !isValidSemester(s)) return null;
+  // Normalize: break omitted -> "no break"
+  return {
+    week1_start: s.week1_start,
+    break_start: s.break_start || "",
+    break_weeks: s.break_start ? Math.min(Math.max(s.break_weeks || 0, 0), 8) : 0,
+  };
+}
+
+function isValidSemester(s) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(s.week1_start || "");
+}
+
+function saveSemester(sem) {
+  localStorage.setItem(SEMESTER_KEY, JSON.stringify(sem));
+}
+
+let semester = loadSemester();
+
+// "Week 9" / "Mid-sem break" for the given day; null = outside the semester
+// or no semester saved. Teaching weeks count from the Week 1 Monday; the
+// break weeks in between are not counted.
+function semesterWeekOn(dateStr) {
+  if (!semester) return null;
+  const day = new Date(`${dateStr}T00:00:00`);
+  const week1 = new Date(`${semester.week1_start}T00:00:00`);
+  if (day < week1) return null;
+  const dayDiff = Math.floor((day - week1) / 86400000); // 0-based since Week 1 Monday
+
+  let breakStart = null;
+  let breakEnd = null; // first day AFTER the break
+  if (semester.break_start) {
+    breakStart = new Date(`${semester.break_start}T00:00:00`);
+    const breakWeeks = semester.break_weeks || 1; // 0 saved = treat as 1
+    breakEnd = new Date(breakStart.getTime() + breakWeeks * 7 * 86400000);
+  }
+
+  if (breakStart && day >= breakStart && day < breakEnd) return { label: "Mid-sem break" };
+
+  let teachingDays = dayDiff;
+  if (breakStart && day >= breakEnd) {
+    // After the break: subtract the break days so the count stays continuous
+    teachingDays -= Math.round((breakEnd - breakStart) / 86400000);
+  }
+  const week = Math.floor(teachingDays / 7) + 1;
+  if (week > 22) return null; // semester long over -> don't show anything
+  return { label: `Week ${week}` };
 }
 
 // ---------- State ----------
@@ -848,11 +933,19 @@ function todayStr() {
 // ---------- Header ----------
 function renderHeader() {
   const now = new Date();
-  todayDateEl.textContent = now.toLocaleDateString(undefined, {
+  todayDateTextEl.textContent = now.toLocaleDateString(undefined, {
     weekday: "long",
     day: "numeric",
     month: "long",
   });
+
+  const week = semesterWeekOn(todayStr());
+  if (week) {
+    semesterWeekEl.textContent = week.label;
+    semesterWeekEl.classList.remove("hidden");
+  } else {
+    semesterWeekEl.classList.add("hidden");
+  }
 
   const now2 = new Date();
   const endOf7Days = new Date(now2.getFullYear(), now2.getMonth(), now2.getDate() + 7, 23, 59, 59, 999);
@@ -955,6 +1048,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (!modalOverlay.classList.contains("hidden")) closeModal();
   if (!aiModalOverlay.classList.contains("hidden")) closeAiModal();
+  if (!semesterModalOverlay.classList.contains("hidden")) closeSemesterModal();
   closeFabMenu();
 });
 
@@ -1049,6 +1143,103 @@ function showAiStep(step) {
   aiStepReview.classList.toggle("hidden", step !== "review");
 }
 
+// ---------- My semester popup ----------
+function openSemesterModal() {
+  semesterModalOverlay.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+  semWeek1Input.value = semester ? semester.week1_start : "";
+  semBreakInput.value = semester ? semester.break_start : "";
+  // Default 1: no break saved (or break cleared) -> break weeks starts at 1
+  semBreakWeeksInput.value = semester && semester.break_start ? semester.break_weeks : 1;
+  hideSemLoading();
+  hideSemResult();
+  semUploadName.textContent = "";
+  pushLayer("semester");
+}
+
+function closeSemesterModal() {
+  if (!semesterModalOverlay.classList.contains("hidden")) popTo("semester");
+  semesterModalOverlay.classList.add("hidden");
+  document.body.style.overflow = "";
+}
+
+semesterBtn.addEventListener("click", openSemesterModal);
+semesterModalClose.addEventListener("click", closeSemesterModal);
+semesterCancelBtn.addEventListener("click", closeSemesterModal);
+
+semesterModalOverlay.addEventListener("click", (e) => {
+  if (e.target === semesterModalOverlay) closeSemesterModal();
+});
+
+// Quick-fill: UPM semester 1, 2026/27 session
+semUpmBtn.addEventListener("click", () => {
+  semWeek1Input.value = UPM_SEMESTER.week1_start;
+  semBreakInput.value = UPM_SEMESTER.break_start;
+  semBreakWeeksInput.value = UPM_SEMESTER.break_weeks;
+  hideSemResult();
+});
+
+semesterForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const week1 = semWeek1Input.value;
+  if (!isValidSemester({ week1_start: week1 })) return;
+
+  const breakStart = semBreakInput.value || "";
+  const breakWeeks = breakStart ? Math.min(Math.max(parseInt(semBreakWeeksInput.value, 10) || 0, 0), 8) : 0;
+
+  // Week 1 must be a Monday: highlight the field instead of guessing
+  const week1Day = new Date(`${week1}T00:00:00`).getDay();
+  if (week1Day !== 1) {
+    alert("Week 1 start must be a Monday. Pick the Monday of your first teaching week.");
+    return;
+  }
+  if (breakStart && new Date(`${breakStart}T00:00:00`) < week1Day0(week1)) {
+    alert("The break can't start before Week 1.");
+    return;
+  }
+
+  semester = { week1_start: week1, break_start: breakStart, break_weeks: breakWeeks };
+  saveSemester(semester);
+  closeSemesterModal();
+  render();
+});
+
+function week1Day0(week1Str) {
+  return new Date(`${week1Str}T00:00:00`);
+}
+
+// The 3 dates the AI read, shown for checking/editing before saving
+function showSemResult(result) {
+  semResultBox.innerHTML = "";
+  const rows = [
+    ["Week 1 start", result.week1_start],
+    ["Break starts", result.break_start],
+    ["Break weeks", String(result.break_weeks)],
+  ];
+  rows.forEach(([label, value]) => {
+    const row = document.createElement("div");
+    row.className = "sem-result-row";
+    const labelEl = document.createElement("span");
+    labelEl.className = "sem-result-label";
+    labelEl.textContent = label;
+    const valueEl = document.createElement("span");
+    valueEl.className = "sem-result-value";
+    valueEl.textContent = value;
+    row.append(labelEl, valueEl);
+    semResultBox.append(row);
+  });
+  semStepResult.classList.remove("hidden");
+}
+
+function hideSemResult() {
+  semStepResult.classList.add("hidden");
+}
+
+function hideSemLoading() {
+  semStepLoading.classList.add("hidden");
+  semesterSaveBtn.disabled = false;
+}
+
 aiModalClose.addEventListener("click", closeAiModal);
 aiCancelBtn.addEventListener("click", closeAiModal);
 
@@ -1065,12 +1256,30 @@ aiBackBtn.addEventListener("click", () => {
 const MAX_AI_TEXT = 60000; // cap very long extracted text (e.g. handbooks)
 const MAX_FILE_MB = 20; // friendly size limit for uploads
 
+// "Week 4" / "Minggu 4" in the text: needs the semester dates to resolve.
+// Matches a word boundary so "Weekday" doesn't count.
+function mentionsWeek(text) {
+  return /\b(week|minggu)\s*\d+\b/i.test(text || "");
+}
+
+// No semester saved but the message references weeks -> ask for My semester
+// instead of guessing dates. Returns false when the caller should stop.
+function ensureSemesterForAi(sourceText) {
+  if (semester) return true;
+  if (!mentionsWeek(sourceText)) return true;
+  showAiError(
+    'That message mentions weeks ("Week 4" / "Minggu 4"). Set up My semester first: tap ⚙ next to the logo and enter your Week 1 start date, then try again.'
+  );
+  return false;
+}
+
 aiFindBtn.addEventListener("click", () => {
   const text = aiTextArea.value.trim();
   if (!text) {
     aiTextArea.focus();
     return;
   }
+  if (!ensureSemesterForAi(text)) return;
   sendToAi({ text });
 });
 
@@ -1090,10 +1299,12 @@ async function sendToAi(payload) {
   aiFindBtn.disabled = true;
   try {
     // text/plain, not application/json: Apps Script accepts it without CORS preflight
+    const body = { ...payload, today: todayStr() };
+    if (semester) body.semester = semester;
     const res = await fetch(AI_URL, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ ...payload, today: todayStr() }),
+      body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error(`Server replied ${res.status}`);
     const data = await res.json();
@@ -1163,6 +1374,7 @@ function fileExtOf(name) {
 }
 
 function isImageFile(file) {
+  if (!file) return false;
   return IMAGE_EXTS.includes(fileExtOf(file.name)) || /^image\/(png|jpe?g|webp)$/.test(file.type);
 }
 
@@ -1241,12 +1453,15 @@ async function handleUploadFile(file) {
 
   setAiSelectedFile(file);
 
+  // Images can't be checked for week mentions up front: only require the
+  // semester when one is actually needed (the upload flow below).
   showAiStep("loading");
   aiFindBtn.disabled = true;
   try {
     let payload;
     if (isImageFile(file)) {
       // Images: resize and send as base64 JPEG
+      if (!ensureSemesterForAi(null)) return;
       aiLoadingText.textContent = "Reading image...";
       const { base64 } = await resizeImageToJpeg(file);
       payload = { image: base64 };
@@ -1254,6 +1469,7 @@ async function handleUploadFile(file) {
       const ext = fileExtOf(file.name);
       if (ext === "pdf") {
         payload = await extractPdfPayload(file);
+        if (payload.text && !ensureSemesterForAi(payload.text)) return;
       } else if (ext === "docx") {
         aiLoadingText.textContent = "Reading Word document...";
         await loadMammoth();
@@ -1263,11 +1479,15 @@ async function handleUploadFile(file) {
         if (!text.replace(/\s+/g, "")) {
           throw new Error("no text found in this document");
         }
+        if (!ensureSemesterForAi(text)) return;
         payload = { text };
       } else if (ext === "pptx") {
-        payload = { text: await extractPptxText(file) };
+        const pptText = await extractPptxText(file);
+        if (!ensureSemesterForAi(pptText)) return;
+        payload = { text: pptText };
       } else {
         // Anything else: let the server convert it
+        if (!ensureSemesterForAi(file.name)) return;
         aiLoadingText.textContent = "Uploading file for conversion...";
         payload = {
           mode: "convert",
@@ -1284,6 +1504,83 @@ async function handleUploadFile(file) {
     aiFindBtn.disabled = false;
   }
 }
+
+// ---------- My semester popup: upload academic calendar (PDF or image) ------
+// Extracts the file's text in the browser (PDF via pdf.js, images skipped),
+// then asks the AI for the semester dates with mode "semester". The result
+// fills the form so the user can confirm or edit before saving.
+async function handleSemesterUpload(file) {
+  if (!file) return;
+
+  if (file.size > MAX_FILE_MB * 1024 * 1024) {
+    semResultMsg.textContent = `That file is ${(file.size / (1024 * 1024)).toFixed(1)} MB — the limit is ${MAX_FILE_MB} MB.`;
+    showSemResult({ week1_start: "—", break_start: "—", break_weeks: "—" });
+    return;
+  }
+
+  semUploadName.textContent = file.name;
+  hideSemResult();
+  semStepLoading.classList.remove("hidden");
+  semesterSaveBtn.disabled = true;
+
+  try {
+    let payload = { mode: "semester" };
+    if (isImageFile(file)) {
+      semLoadingText.textContent = "Reading calendar image...";
+      const { base64 } = await resizeImageToJpeg(file);
+      payload = { mode: "semester", image: base64 };
+    } else if (fileExtOf(file.name) === "pdf") {
+      // Reuse the AI popup's PDF reader: text if it has any, else page images
+      const pdfPayload = await extractPdfPayload(file);
+      if (pdfPayload.text) {
+        payload = { mode: "semester", text: pdfPayload.text };
+      } else {
+        payload = { mode: "semester", images: pdfPayload.images };
+      }
+    } else {
+      throw new Error("only PDF or image files are supported");
+    }
+
+    semLoadingText.textContent = "Reading academic calendar...";
+
+    const body = { ...payload, today: todayStr() };
+    const res = await fetch(AI_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`Server replied ${res.status}`);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+
+    // Fill the form so the user can check or edit before saving
+    if (isValidSemester(data)) {
+      semWeek1Input.value = data.week1_start;
+      semBreakInput.value = data.break_start || "";
+      semBreakWeeksInput.value = data.break_weeks || 1;
+      showSemResult({
+        week1_start: data.week1_start,
+        break_start: data.break_start || "none",
+        break_weeks: data.break_weeks || 1,
+      });
+      semResultMsg.textContent = "Read from your calendar — check or edit before saving:";
+    } else {
+      throw new Error("couldn't find the semester dates in that file");
+    }
+  } catch (err) {
+    semResultMsg.textContent = `Couldn't read the calendar (${err.message || "network error"}). Fill the dates in yourself, or try another file.`;
+    hideSemResult();
+  } finally {
+    hideSemLoading();
+    semesterSaveBtn.disabled = false;
+  }
+}
+
+semUploadBtn.addEventListener("click", () => semUploadInput.click());
+semUploadInput.addEventListener("change", () => {
+  handleSemesterUpload(semUploadInput.files[0]);
+  semUploadInput.value = "";
+});
 
 async function fileToBase64(file) {
   const buf = await file.arrayBuffer();
@@ -2140,6 +2437,11 @@ registerBackLayer(
   "form",
   () => !modalOverlay.classList.contains("hidden"),
   () => closeModal()
+);
+registerBackLayer(
+  "semester",
+  () => !semesterModalOverlay.classList.contains("hidden"),
+  () => closeSemesterModal()
 );
 
 switchTab(activeTab, { fromUser: false });

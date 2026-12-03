@@ -87,6 +87,14 @@ body {
   margin-bottom: 14px;
 }
 
+/* Logo + gear button ("My semester") */
+.header-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .app-name {
   margin: 0;
   font-size: 1.7rem;
@@ -101,6 +109,23 @@ body {
   border-radius: var(--radius);
 }
 
+.gear-btn {
+  border: var(--border);
+  background: var(--card);
+  border-radius: var(--radius);
+  font-size: 0.95rem;
+  line-height: 1;
+  padding: 4px 7px;
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.gear-btn:hover {
+  background: var(--accent);
+}
+
 .header-info {
   text-align: right;
   line-height: 1.35;
@@ -109,6 +134,20 @@ body {
 .today-date {
   font-size: 0.8rem;
   font-weight: var(--weight-bold);
+}
+
+/* "Week 9" / "Mid-sem break" badge next to the date in the header */
+.week-badge {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 0.68rem;
+  font-weight: var(--weight-bold);
+  background: var(--accent);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  padding: 1px 7px;
+  vertical-align: 1px;
+  white-space: nowrap;
 }
 
 .header-summary {
@@ -1286,6 +1325,48 @@ textarea:focus {
   font-size: 0.78rem;
   font-weight: var(--weight-bold);
   color: var(--muted);
+  word-break: break-all;
+}
+
+/* "Use UPM Sem 1 2026/27": full-width quick-fill button */
+.upm-btn {
+  width: 100%;
+  margin-top: 16px;
+  padding: 9px 12px;
+  font-size: 0.85rem;
+}
+
+/* AI-read semester result: the 3 dates shown before saving */
+.sem-result-box {
+  border: 1px dashed var(--ink);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  background: var(--card);
+  font-size: 0.85rem;
+}
+
+.sem-result-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.sem-result-row + .sem-result-row {
+  border-top: 1px solid var(--done-bg);
+}
+
+.sem-result-label {
+  color: var(--muted);
+  font-weight: var(--weight-bold);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.sem-result-value {
+  font-weight: var(--weight-bold);
+  text-align: right;
   word-break: break-all;
 }
 
