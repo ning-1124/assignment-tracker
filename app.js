@@ -37,19 +37,13 @@ const calDayList = document.getElementById("cal-day-list");
 const calDayEmpty = document.getElementById("cal-day-empty");
 
 // ---------- Subject colors ----------
-// A friendly pastel-ish palette; each subject gets one automatically by hashing its name.
-const SUBJECT_PALETTE = [
-  { bg: "#e7edfd", fg: "#3d5be0" },
-  { bg: "#fdeaea", fg: "#d64545" },
-  { bg: "#eaf6ea", fg: "#2e9e5b" },
-  { bg: "#f3eafd", fg: "#7c4fd0" },
-  { bg: "#fff3dd", fg: "#c07a18" },
-  { bg: "#e6f6fa", fg: "#1f8ca8" },
-  { bg: "#fdeaf3", fg: "#d14a8b" },
-  { bg: "#eef2e0", fg: "#5e8a1e" },
-  { bg: "#eaf0f4", fg: "#4a6a80" },
-  { bg: "#f5ecdd", fg: "#9c6b24" },
-];
+// Strong flat colors from the theme (see --subject-colors in style.css);
+// each subject gets one automatically by hashing its name.
+const SUBJECT_PALETTE = (getComputedStyle(document.documentElement)
+  .getPropertyValue("--subject-colors") || "#3A86FF, #06D6A0, #FF006E, #8338EC, #FB5607")
+  .split(",")
+  .map((c) => c.trim())
+  .filter(Boolean);
 
 function normalizeSubject(name) {
   const n = (name || "").trim().toUpperCase();
@@ -62,7 +56,7 @@ function subjectColor(name) {
   for (let i = 0; i < key.length; i++) {
     hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
   }
-  return SUBJECT_PALETTE[hash % SUBJECT_PALETTE.length];
+  return SUBJECT_PALETTE[hash % SUBJECT_PALETTE.length] || "#3A86FF";
 }
 
 function subjectLabel(name) {
@@ -331,7 +325,10 @@ function deleteItem(id) {
 // ---------- Compact card ----------
 function createCard(item) {
   const li = document.createElement("li");
-  li.className = "item" + (item.done ? " done" : "");
+  li.className = "item";
+  if (item.done) li.classList.add("done");
+  else if (isOverdue(item)) li.classList.add("overdue");
+  else if (isSoon(item)) li.classList.add("soon");
 
   const body = document.createElement("div");
   body.className = "item-body";
@@ -347,9 +344,10 @@ function createCard(item) {
   const subject = document.createElement("span");
   const color = subjectColor(item.subject);
   subject.className = "subject-tag";
-  subject.style.background = color.bg;
-  subject.style.color = color.fg;
-  subject.textContent = subjectLabel(item.subject);
+  const swatch = document.createElement("span");
+  swatch.className = "subject-swatch";
+  swatch.style.background = color;
+  subject.append(swatch, document.createTextNode(subjectLabel(item.subject)));
   top.append(subject);
 
   const titleEl = document.createElement("div");
@@ -528,8 +526,7 @@ function renderCalendar() {
       subjects.forEach((s) => {
         const dot = document.createElement("span");
         dot.className = "dot";
-        const c = subjectColor(s);
-        dot.style.background = c.fg;
+        dot.style.background = subjectColor(s);
         dots.append(dot);
       });
       cell.append(dots);
@@ -576,7 +573,7 @@ function renderLegend() {
     span.className = "legend-item";
     const dot = document.createElement("span");
     dot.className = "dot";
-    dot.style.background = subjectColor(s).fg;
+    dot.style.background = subjectColor(s);
     const name = document.createElement("span");
     name.textContent = subjectLabel(s);
     span.append(dot, name);
