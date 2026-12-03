@@ -72,31 +72,59 @@ const calComingUpList = document.getElementById("cal-coming-up-list");
 const calComingUpEmpty = document.getElementById("cal-coming-up-empty");
 
 // ---------- Subject colors ----------
-// Strong flat colors from the theme (see --subject-colors in style.css);
-// each subject gets one automatically by hashing its name.
-const SUBJECT_PALETTE = (getComputedStyle(document.documentElement)
-  .getPropertyValue("--subject-colors") || "#3A86FF, #06D6A0, #FF006E, #8338EC, #FB5607")
-  .split(",")
-  .map((c) => c.trim())
-  .filter(Boolean);
+// 10 distinct colors in rainbow order. Each new subject gets the next unused
+// color; colors only repeat once all 10 are taken. The subject->color map
+// persists in localStorage.
+const COLOR_MAP_KEY = "assignmentTrackerSubjectColors";
+const SUBJECT_PALETTE = [
+  "#E63946", // red
+  "#FB5607", // orange
+  "#E9A100", // amber
+  "#43AA8B", // green
+  "#06B6D4", // cyan
+  "#3A86FF", // blue
+  "#5E60CE", // indigo
+  "#8338EC", // violet
+  "#FF006E", // pink
+  "#8D6E63", // brown
+];
 
-// Calendar tint opacity (hex alpha suffix), from the theme block
-const TINT_ALPHA = (
-  getComputedStyle(document.documentElement).getPropertyValue("--tint-alpha") || "30"
-).trim();
+function loadColorMap() {
+  try {
+    return JSON.parse(localStorage.getItem(COLOR_MAP_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
 
 function normalizeSubject(name) {
-  const n = (name || "").trim().toUpperCase();
+  // Uppercase and strip inner spaces: "SKP 3126" -> "SKP3126"
+  const n = (name || "").trim().toUpperCase().replace(/\s+/g, "");
   return n || "OTHER";
 }
 
-function subjectColor(name) {
-  const key = normalizeSubject(name);
-  let hash = 0;
-  for (let i = 0; i < key.length; i++) {
-    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+let subjectColorMap = loadColorMap();
+
+function saveColorMap() {
+  localStorage.setItem(COLOR_MAP_KEY, JSON.stringify(subjectColorMap));
+}
+
+// Every subject that exists in items but has no saved color yet gets the next
+// palette color not used by another subject (falls back to round-robin once
+// all 10 are taken).
+function assignMissingSubjectColors() {
+  const subjects = [...new Set(items.map((i) => normalizeSubject(i.subject)))];
+  const used = new Set(Object.values(subjectColorMap));
+  let changed = false;
+  for (const s of subjects) {
+    if (subjectColorMap[s]) continue;
+    const free = SUBJECT_PALETTE.find((c) => !used.has(c));
+    const color = free || SUBJECT_PALETTE[Object.keys(subjectColorMap).length % SUBJECT_PALETTE.length];
+    subjectColorMap[s] = color;
+    used.add(color);
+    changed = true;
   }
-  return SUBJECT_PALETTE[hash % SUBJECT_PALETTE.length] || "#3A86FF";
+  if (changed) saveColorMap();
 }
 
 // Black or white text, whichever reads better on the given background color
@@ -108,9 +136,38 @@ function readableTextOn(hex) {
   return yiq >= 140 ? "#111111" : "#FFFFFF";
 }
 
+function subjectColor(name) {
+  const key = normalizeSubject(name);
+  return subjectColorMap[key] || SUBJECT_PALETTE[0];
+}
+
+function setSubjectColor(subject, color) {
+  subjectColorMap[normalizeSubject(subject)] = color;
+  saveColorMap();
+}
+
+// Calendar tint opacity (hex alpha suffix), from the theme block
+const TINT_ALPHA = (
+  getComputedStyle(document.documentElement).getPropertyValue("--tint-alpha") || "30"
+).trim();
+
 function subjectLabel(name) {
   const n = normalizeSubject(name);
   return n === "OTHER" ? "Other" : n;
+}
+
+// Phone calendar cells are tiny: show the 4 digits of the subject code
+// (KOM3207 -> "3207") so same-prefix codes stay distinguishable. Laptops
+// get the full code.
+function isPhoneViewport() {
+  return window.matchMedia("(max-width: 699px)").matches;
+}
+
+function calChipLabel(subject) {
+  const label = subjectLabel(subject);
+  if (!isPhoneViewport()) return label;
+  const digits = label.match(/\d{4}/);
+  return digits ? digits[0] : label.slice(-4);
 }
 
 // ---------- UI state (last open tab + calendar position) ----------
@@ -131,6 +188,7 @@ function saveUiState() {
 
 // ---------- State ----------
 let items = loadItems();
+assignMissingSubjectColors(); // every existing subject gets a distinct saved color
 let editingId = null;
 let uiState = loadUiState();
 let activeTab = uiState.tab === "calendar" ? "calendar" : "list";
@@ -140,20 +198,63 @@ let selectedDay = uiState.selectedDay || null; // {year, month, day} or null
 let doneCollapsed = true;
 let highlightedId = null; // tapped card -> tint calendar days up to its due date
 
+// ---------- Duplicates ----------
+// Two items are duplicates when subject, due date and (similar) title match.
+function titleSimilar(a, b) {
+  const norm = (s) =>
+    (s || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const na = norm(a);
+  const nb = norm(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  // One contains the other (e.g. "Assignment 2" vs "Assignment 2 report")
+  return na.includes(nb) || nb.includes(na);
+}
+
+function isDuplicateItem(a, b) {
+  return (
+    normalizeSubject(a.subject) === normalizeSubject(b.subject) &&
+    (a.date || "") === (b.date || "") &&
+    titleSimilar(a.title, b.title)
+  );
+}
+
+// Keep one copy of every duplicate group (existing order preserved).
+// Returns the deduped list and how many were removed.
+function dedupeItems(list) {
+  const kept = [];
+  let removed = 0;
+  for (const item of list) {
+    if (kept.some((k) => isDuplicateItem(k, item))) {
+      removed++;
+      continue;
+    }
+    kept.push(item);
+  }
+  return { list: kept, removed };
+}
+
 function loadItems() {
   try {
     const list = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-    // One-time migration: uppercase subject codes
+    // Migration: uppercase, space-free subject codes ("SKP 3126" -> "SKP3126")
     let migrated = false;
     list.forEach((i) => {
-      const up = (i.subject || "").trim().toUpperCase();
-      if (i.subject !== up) {
-        i.subject = up;
+      const norm = normalizeSubject(i.subject);
+      if (i.subject !== norm) {
+        i.subject = norm;
         migrated = true;
       }
     });
-    if (migrated) localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-    return list;
+    // One-time cleanup: merge existing duplicates, keep one per group
+    const { list: deduped, removed } = dedupeItems(list);
+    if (removed > 0) migrated = true;
+    if (migrated) localStorage.setItem(STORAGE_KEY, JSON.stringify(deduped));
+    return deduped;
   } catch {
     return [];
   }
@@ -517,7 +618,7 @@ form.addEventListener("submit", (e) => {
   e.preventDefault();
   const data = {
     type: fields.type.value,
-    subject: fields.subject.value.trim().toUpperCase(),
+    subject: normalizeSubject(fields.subject.value),
     title: fields.title.value.trim(),
     date: fields.date.value,
     time: fields.time.value || "",
@@ -529,9 +630,15 @@ form.addEventListener("submit", (e) => {
     const idx = items.findIndex((i) => i.id === editingId);
     if (idx !== -1) items[idx] = { ...items[idx], ...data };
   } else {
+    // Never save an exact duplicate (same subject, date, similar title)
+    if (items.some((i) => isDuplicateItem(i, data))) {
+      alert("That assignment is already in your list (same subject, date and title).");
+      return;
+    }
     items.push({ id: uid(), done: false, ...data });
   }
   saveItems();
+  assignMissingSubjectColors(); // a brand-new subject gets the next free color
   closeModal();
   render();
 });
@@ -900,23 +1007,49 @@ aiModalOverlay.addEventListener("drop", (e) => {
   handleUploadFile(e.dataTransfer.files[0]);
 });
 
-// Ctrl+V: paste an image (or a copied file) straight into the popup
+// Ctrl+V while the AI popup is open: pasted on the whole document so
+// screenshots work even when the textarea doesn't have focus.
 document.addEventListener("paste", (e) => {
   if (aiModalOverlay.classList.contains("hidden")) return;
   if (aiStepPaste.classList.contains("hidden")) return;
-  // Let normal text pasting into the textarea work
-  if (document.activeElement === aiTextArea || document.activeElement === aiSubjectHint) return;
-  const items = e.clipboardData && e.clipboardData.items;
-  if (!items) return;
-  for (const item of items) {
-    if (item.kind !== "file") continue;
-    const file = item.getAsFile();
-    if (file) {
-      e.preventDefault();
-      handleUploadFile(file);
-      return;
+
+  const clip = e.clipboardData;
+  if (!clip) return;
+
+  // Image in the clipboard (screenshot) -> treat exactly like an upload
+  const clipItems = clip.items || [];
+  for (const item of clipItems) {
+    if (item.kind === "file" && /^image\//.test(item.type || "")) {
+      const file = item.getAsFile();
+      if (file) {
+        e.preventDefault();
+        handleUploadFile(file);
+        return;
+      }
     }
   }
+
+  // Copied file (not an image) -> treat like an upload too
+  for (const item of clipItems) {
+    if (item.kind === "file") {
+      const file = item.getAsFile();
+      if (file) {
+        e.preventDefault();
+        handleUploadFile(file);
+        return;
+      }
+    }
+  }
+
+  // Text in the clipboard: put it in the textarea like before
+  const text = clip.getData("text");
+  if (text && !aiTextArea.value.trim()) {
+    e.preventDefault();
+    aiTextArea.value = text;
+    aiTextArea.focus();
+  }
+  // If the user pastes while focused in the textarea with existing text,
+  // let the browser's default paste insert at the caret.
 });
 
 // Error / nothing found -> friendly message on the review step, "Try again" goes back
@@ -956,10 +1089,10 @@ function normalizeAiItem(raw, index) {
     : "";
   const time = /^\d{2}:\d{2}$/.test(raw.due_time || "") ? raw.due_time : "23:59";
   // AI found no subject -> fall back to the user's hint field
-  const hint = aiSubjectHint.value.trim().toUpperCase();
+  const hint = normalizeSubject(aiSubjectHint.value);
   return {
     // Keep the AI fields separate so edits only affect the preview
-    subject: (raw.subject || "").trim() || hint,
+    subject: normalizeSubject(raw.subject) === "OTHER" ? hint : normalizeSubject(raw.subject),
     title: (raw.title || "").trim(),
     type,
     due_date: /^\d{4}-\d{2}-\d{2}$/.test(raw.due_date || "") ? raw.due_date : "",
@@ -972,6 +1105,14 @@ function createAiPreviewRow(item, index) {
   const li = document.createElement("li");
   li.className = "ai-preview-item";
 
+  // Matches something already saved -> unchecked by default + labeled
+  const isDup = items.some((existing) => isDuplicateItem(existing, {
+    subject: item.subject,
+    title: item.title,
+    date: item.due_date,
+  }));
+  if (isDup) li.classList.add("ai-preview-dup");
+
   // Whole row header is one label: tap anywhere on it to (un)check
   const head = document.createElement("label");
   head.className = "ai-preview-head";
@@ -979,7 +1120,7 @@ function createAiPreviewRow(item, index) {
   const check = document.createElement("input");
   check.type = "checkbox";
   check.className = "ai-check";
-  check.checked = true;
+  check.checked = !isDup;
 
   // Color hint: same square as real cards, from the same subject-hash
   const swatch = document.createElement("span");
@@ -991,6 +1132,13 @@ function createAiPreviewRow(item, index) {
   headText.textContent = item.title || "Untitled";
 
   head.append(check, swatch, headText);
+
+  if (isDup) {
+    const badge = document.createElement("span");
+    badge.className = "ai-dup-badge";
+    badge.textContent = "Already in your list";
+    head.append(badge);
+  }
 
   const fieldsWrap = document.createElement("div");
   fieldsWrap.className = "ai-fields";
@@ -1050,6 +1198,7 @@ function aiInput(index, name, value, placeholder) {
 aiAddBtn.addEventListener("click", () => {
   const rows = [...aiPreviewList.querySelectorAll(".ai-preview-item")];
   let added = 0;
+  let skippedDups = 0;
 
   rows.forEach((row) => {
     const check = row.querySelector(".ai-check");
@@ -1061,26 +1210,36 @@ aiAddBtn.addEventListener("click", () => {
     const titleVal = get("title").trim();
     if (!titleVal || !dateVal) return; // skip rows the user left incomplete
 
-    items.push({
-      id: uid(),
-      done: false,
-      subject: get("subject").trim().toUpperCase(),
+    const candidate = {
+      subject: normalizeSubject(get("subject")),
       title: titleVal,
       date: dateVal,
       time: get("time") || "23:59",
       type: get("type"),
       notes: get("notes").trim(),
-    });
+    };
+
+    // Never save an exact duplicate, even if the row was re-checked
+    if (items.some((i) => isDuplicateItem(i, candidate))) {
+      skippedDups++;
+      return;
+    }
+
+    items.push({ id: uid(), done: false, ...candidate });
     added++;
   });
 
   closeAiModal();
   if (added > 0) {
     saveItems();
+    assignMissingSubjectColors(); // new subjects get the next free colors
     aiTextArea.value = "";
     aiSubjectHint.value = "";
     resetAiPdfState();
     render();
+  } else if (skippedDups > 0) {
+    // Everything checked was already in the list
+    showAiError("Nothing was added — those deadlines are already in your list.");
   } else {
     // Nothing valid selected: stay open so the user can fix things
     aiReviewMsg.textContent =
@@ -1244,8 +1403,8 @@ function renderCalendar() {
         const c = subjectColor(i.subject);
         chip.style.background = c;
         chip.style.color = readableTextOn(c);
-        // Short label: first 3 letters of the subject code
-        chip.textContent = subjectLabel(i.subject).slice(0, 3);
+        // Phone: 4 digits (KOM3207 -> "3207"); laptop: full code
+        chip.textContent = calChipLabel(i.subject);
         chips.append(chip);
       });
       if (openItems.length > 2) {
@@ -1306,21 +1465,160 @@ function renderComingUp() {
 
 function renderLegend() {
   calLegend.innerHTML = "";
+  closeLegendPalette(); // the old palette's subject may have been renamed/removed
   const subjects = [...new Set(items.map((i) => normalizeSubject(i.subject)))];
   if (subjects.length === 0) return;
   calLegend.append(document.createTextNode("Subjects: "));
+
+  // A subject with nothing due in the displayed month renders slightly lighter
+  const monthPrefix = `${calYear}-${String(calMonth + 1).padStart(2, "0")}`;
+
   subjects.forEach((s) => {
-    const span = document.createElement("span");
-    span.className = "legend-item";
-    const dot = document.createElement("span");
-    dot.className = "dot";
-    dot.style.background = subjectColor(s);
-    const name = document.createElement("span");
-    name.textContent = subjectLabel(s);
-    span.append(dot, name);
-    calLegend.append(span);
+    const chip = document.createElement("span");
+    chip.className = "legend-item";
+    const color = subjectColor(s);
+    chip.style.background = color;
+    chip.style.color = readableTextOn(color);
+    if (!items.some((i) => normalizeSubject(i.subject) === s && (i.date || "").startsWith(monthPrefix))) {
+      chip.classList.add("inactive");
+    }
+    chip.textContent = subjectLabel(s);
+    // Tapping a subject opens a small palette to change its color / rename
+    chip.setAttribute("role", "button");
+    chip.tabIndex = 0;
+    chip.setAttribute("aria-label", `Change color or rename ${subjectLabel(s)}`);
+    const open = (e) => {
+      // Events from inside the open palette (rename form, Enter key) must not
+      // bubble up here and re-open the palette, or the form detaches before
+      // its submit runs.
+      if (e && e.target && e.target.closest && e.target.closest(".legend-palette")) return;
+      openLegendPalette(chip, s);
+    };
+    chip.addEventListener("click", open);
+    chip.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      if (e.target.closest && e.target.closest(".legend-palette")) return;
+      e.preventDefault();
+      open(e);
+    });
+    calLegend.append(chip);
   });
 }
+
+// Small popover under a legend subject: 10 palette colors + rename
+let legendPaletteEl = null;
+
+function openLegendPalette(anchor, subject) {
+  closeLegendPalette();
+
+  const wrap = document.createElement("div");
+  wrap.className = "legend-palette";
+  const label = document.createElement("div");
+  label.className = "legend-palette-title";
+  label.textContent = subjectLabel(subject);
+  wrap.append(label);
+
+  const row = document.createElement("div");
+  row.className = "legend-palette-row";
+  const current = subjectColor(subject);
+  SUBJECT_PALETTE.forEach((color) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "legend-palette-swatch";
+    btn.style.background = color;
+    if (color === current) btn.classList.add("current");
+    btn.setAttribute("aria-label", color);
+    btn.addEventListener("click", () => {
+      setSubjectColor(subject, color);
+      closeLegendPalette();
+      render();
+    });
+    row.append(btn);
+  });
+  wrap.append(row);
+
+  // Rename: applies to all items of this subject; renaming to an existing
+  // code merges the two subjects (items keep their own dates/titles).
+  const renameRow = document.createElement("form");
+  renameRow.className = "legend-rename";
+  const renameInput = document.createElement("input");
+  renameInput.type = "text";
+  renameInput.className = "ai-input";
+  renameInput.value = subjectLabel(subject) === "Other" ? "" : subjectLabel(subject);
+  renameInput.setAttribute("aria-label", "New subject code");
+  renameInput.placeholder = "New code (rename/merge)";
+  const renameBtn = document.createElement("button");
+  renameBtn.type = "submit";
+  renameBtn.className = "btn secondary";
+  renameBtn.textContent = "Rename";
+  renameRow.append(renameInput, renameBtn);
+  renameRow.addEventListener("submit", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    renameSubject(subject, renameInput.value);
+  });
+  wrap.append(renameRow);
+
+  anchor.append(wrap);
+  legendPaletteEl = wrap;
+}
+
+function renameSubject(oldSubject, rawName) {
+  const newName = normalizeSubject(rawName);
+  if (!newName || newName === "OTHER") {
+    closeLegendPalette();
+    return;
+  }
+  const oldKey = normalizeSubject(oldSubject);
+  if (newName === oldKey) {
+    closeLegendPalette();
+    return;
+  }
+
+  // Rename every item of the subject
+  items.forEach((i) => {
+    if (normalizeSubject(i.subject) === oldKey) i.subject = newName;
+  });
+
+  // New code already exists -> merge: the renamed items join the existing
+  // subject, which keeps its color. Merged duplicates (same subject+date+
+  // similar title) are dropped so nothing double-counts.
+  if (subjectColorMap[newName]) {
+    delete subjectColorMap[oldKey];
+    const { list: deduped } = dedupeItems(items);
+    items = deduped;
+  } else {
+    // Carry the old subject's color over to the new code
+    subjectColorMap[newName] = subjectColorMap[oldKey] || subjectColor(newName);
+    delete subjectColorMap[oldKey];
+  }
+
+  saveItems();
+  saveColorMap();
+  closeLegendPalette();
+  render();
+}
+
+function closeLegendPalette() {
+  if (legendPaletteEl) {
+    legendPaletteEl.remove();
+    legendPaletteEl = null;
+  }
+}
+
+// Tap outside the palette (or pick a color) -> close it. The same click that
+// opens the palette targets the legend span (the palette's parent), so accept
+// that target too.
+document.addEventListener("click", (e) => {
+  if (!legendPaletteEl) return;
+  if (legendPaletteEl.contains(e.target)) return;
+  if (legendPaletteEl.parentElement && legendPaletteEl.parentElement.contains(e.target)) return;
+  closeLegendPalette();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeLegendPalette();
+});
 
 function showDayPanel({ year, month, day }) {
   const key = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
@@ -1400,6 +1698,10 @@ function render() {
 
 // Keep cards fresh (covers "Due now" -> overdue transitions)
 setInterval(render, 60 * 1000);
+
+// Chip labels switch between 4 digits (phone) and full codes (laptop),
+// so re-render when the viewport crosses the phone breakpoint.
+window.matchMedia("(max-width: 699px)").addEventListener("change", render);
 
 switchTab(activeTab, { fromUser: false });
 render();

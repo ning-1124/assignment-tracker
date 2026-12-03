@@ -837,11 +837,120 @@ textarea:focus {
   margin: 12px 2px 0;
 }
 
+/* Subject chips in the "Subjects" row: filled with the subject color */
 .legend-item {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
   font-weight: var(--weight-bold);
+  font-size: 0.72rem;
+  letter-spacing: 0.3px;
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  border: var(--border-width) solid var(--ink);
+  cursor: pointer;
+  position: relative;
+  white-space: nowrap;
+}
+
+/* Nothing due this month -> lighter, but still colored */
+.legend-item.inactive {
+  opacity: 0.55;
+}
+
+.legend-item:hover,
+.legend-item:focus-visible {
+  outline: var(--border-width) solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* Rename row inside the legend palette */
+.legend-rename {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.legend-rename .ai-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: 0.8rem;
+}
+
+.legend-rename .btn.secondary {
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  font-size: 0.75rem;
+}
+
+/* Color palette popover under a tapped legend subject */
+.legend-palette {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  background: var(--card);
+  border: var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 208px;
+}
+
+.legend-palette-title {
+  font-size: 0.72rem;
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--muted);
+}
+
+.legend-palette-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.legend-palette-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius);
+  border: var(--border-width) solid var(--ink);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.legend-palette-swatch:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.legend-palette-swatch.current {
+  outline: var(--border-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Duplicate badge in the AI preview */
+.ai-dup-badge {
+  font-size: 0.62rem;
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  background: var(--done-bg);
+  color: var(--muted);
+  border: 1px solid var(--muted);
+  border-radius: var(--radius);
+  padding: 1px 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ai-preview-item.ai-preview-dup .ai-preview-head-text {
+  color: var(--muted);
 }
 
 /* Selected day panel */
