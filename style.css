@@ -141,6 +141,25 @@ body {
   background: var(--accent);
 }
 
+/* "⬇ Install app": same style as the calendar button, shown only when the
+   browser offers installation (beforeinstallprompt) */
+.install-btn {
+  font-size: 0.72rem;
+  font-weight: var(--weight-bold);
+  background: var(--card);
+  color: var(--text);
+  border: var(--border);
+  border-radius: var(--radius);
+  padding: 3px 10px;
+  cursor: pointer;
+  font-family: inherit;
+  margin-top: 6px;
+}
+
+.install-btn:hover {
+  background: var(--accent);
+}
+
 /* ---- Per-card "⋯" reminders menu ---- */
 /* The card's "⋯" button anchors the popover; it needs a positioning context */
 .icon-btn:has(.remind-menu) {

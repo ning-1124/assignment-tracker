@@ -8,6 +8,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <meta name="theme-color" content="#FFD60A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="DueDue" />
 </head>
 <body>
   <div class="app">
@@ -21,6 +28,7 @@
             title="Download one .ics file with every unfinished assignment due in the next 60 days">
             📅 Add all to calendar
           </button>
+          <button id="install-btn" class="install-btn hidden" type="button">⬇ Install app</button>
         </div>
       </div>
       <nav class="tabs" role="tablist">
@@ -190,5 +198,45 @@
   </div>
 
   <script src="app.js"></script>
+  <script>
+    // Register the service worker so DueDue works offline and is installable.
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("sw.js").catch((err) => {
+          console.warn("Service worker registration failed:", err);
+        });
+      });
+    }
+
+    // Install button: only shown when the browser fires beforeinstallprompt,
+    // and hidden once the app is installed (or the prompt is dismissed).
+    (function () {
+      var deferredPrompt = null;
+      var installBtn = document.getElementById("install-btn");
+      if (!installBtn) return;
+
+      window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        installBtn.classList.remove("hidden");
+      });
+
+      installBtn.addEventListener("click", function () {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.then(function (choice) {
+          if (choice && choice.outcome === "accepted") {
+            installBtn.classList.add("hidden");
+          }
+          deferredPrompt = null;
+        });
+      });
+
+      window.addEventListener("appinstalled", function () {
+        installBtn.classList.add("hidden");
+        deferredPrompt = null;
+      });
+    })();
+  </script>
 </body>
 </html>
