@@ -943,6 +943,91 @@ textarea:focus {
 }
 
 /* ---- AI paste popup ---- */
+/* Upload PDF row under the textarea */
+.ai-pdf-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.ai-pdf-row .btn.secondary {
+  flex-shrink: 0;
+  padding: 8px 12px;
+  font-size: 0.85rem;
+  flex: 0 0 auto;
+}
+
+.ai-pdf-name {
+  font-size: 0.75rem;
+  color: var(--muted);
+  word-break: break-all;
+  min-width: 0;
+}
+
+/* Drag any file over the AI popup -> yellow drop zone */
+.modal-overlay.ai-drop-hover .modal {
+  outline: var(--border-width) solid var(--accent);
+  outline-offset: -6px;
+}
+
+.modal-overlay.ai-drop-hover::after {
+  content: "Drop the file here";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--overlay);
+  color: #FFFFFF;
+  font-weight: var(--weight-bold);
+  font-size: 1.1rem;
+  border-radius: var(--radius);
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Chosen/pasted file preview: image thumbnail or file name + remove button */
+.ai-file-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: var(--done-bg);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+}
+
+.ai-file-preview-img {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  flex-shrink: 0;
+}
+
+.ai-file-preview-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.78rem;
+  font-weight: var(--weight-bold);
+  color: var(--muted);
+  word-break: break-all;
+}
+
+/* Note under the review message (e.g. "PDF was too long...") */
+.ai-pdf-note {
+  margin: -4px 0 12px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  background: var(--done-bg);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+}
+
 .ai-loading {
   display: flex;
   align-items: center;

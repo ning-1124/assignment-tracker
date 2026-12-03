@@ -78,7 +78,7 @@
       <span class="fab-menu-icon" aria-hidden="true">✎</span> Type it myself
     </button>
     <button class="fab-menu-option" id="fab-ai-option">
-      <span class="fab-menu-icon" aria-hidden="true">✨</span> Paste a message (AI)
+      <span class="fab-menu-icon" aria-hidden="true">✨</span> Add with AI (paste or upload)
     </button>
   </div>
 
@@ -142,6 +142,22 @@
         <label for="ai-text">Lecturer's message</label>
         <textarea id="ai-text" rows="7" placeholder="Paste a WhatsApp message, email or assignment brief..."></textarea>
 
+        <div class="ai-pdf-row">
+          <button type="button" id="ai-pdf-btn" class="btn secondary">Upload file</button>
+          <input type="file" id="ai-pdf-input" class="hidden" />
+          <span id="ai-pdf-name" class="ai-pdf-name"></span>
+        </div>
+
+        <!-- Preview of the chosen/pasted file (name or image thumbnail) -->
+        <div id="ai-file-preview" class="ai-file-preview hidden">
+          <img id="ai-file-preview-img" class="ai-file-preview-img hidden" alt="Preview of the uploaded image" />
+          <span id="ai-file-preview-text" class="ai-file-preview-text"></span>
+          <button type="button" id="ai-file-remove" class="icon-btn" aria-label="Remove file">✕</button>
+        </div>
+
+        <label for="ai-subject-hint">Subject code <span class="optional">(if not in the file)</span></label>
+        <input type="text" id="ai-subject-hint" placeholder="e.g. KOM3403" list="subject-suggestions" />
+
         <div class="form-buttons">
           <button type="button" id="ai-cancel-btn" class="btn secondary">Cancel</button>
           <button type="button" id="ai-find-btn" class="btn primary">Find deadlines</button>
@@ -152,13 +168,14 @@
       <div id="ai-step-loading" class="hidden">
         <div class="ai-loading">
           <span class="ai-spinner" aria-hidden="true"></span>
-          <span>Reading your message...</span>
+          <span id="ai-loading-text">Reading your message...</span>
         </div>
       </div>
 
       <!-- Step 3: review the found items -->
       <div id="ai-step-review" class="hidden">
         <p id="ai-review-msg" class="ai-review-msg">Almost there! Check these before saving:</p>
+        <p id="ai-pdf-note" class="ai-pdf-note hidden"></p>
         <ul id="ai-preview-list" class="ai-preview-list"></ul>
         <div class="form-buttons">
           <button type="button" id="ai-back-btn" class="btn secondary">Try again</button>

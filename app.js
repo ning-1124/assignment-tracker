@@ -48,6 +48,16 @@ const aiReviewMsg = document.getElementById("ai-review-msg");
 const aiPreviewList = document.getElementById("ai-preview-list");
 const aiBackBtn = document.getElementById("ai-back-btn");
 const aiAddBtn = document.getElementById("ai-add-btn");
+const aiPdfBtn = document.getElementById("ai-pdf-btn");
+const aiPdfInput = document.getElementById("ai-pdf-input");
+const aiPdfName = document.getElementById("ai-pdf-name");
+const aiLoadingText = document.getElementById("ai-loading-text");
+const aiPdfNote = document.getElementById("ai-pdf-note");
+const aiSubjectHint = document.getElementById("ai-subject-hint");
+const aiFilePreview = document.getElementById("ai-file-preview");
+const aiFilePreviewImg = document.getElementById("ai-file-preview-img");
+const aiFilePreviewText = document.getElementById("ai-file-preview-text");
+const aiFileRemove = document.getElementById("ai-file-remove");
 
 const calGrid = document.getElementById("cal-grid");
 const calMonthLabel = document.getElementById("cal-month-label");
@@ -532,6 +542,7 @@ const AI_TYPES = ["assignment", "test", "quiz", "presentation", "event"];
 function openAiModal() {
   aiModalOverlay.classList.remove("hidden");
   document.body.style.overflow = "hidden";
+  resetAiPdfState();
   showAiStep("paste");
   aiTextArea.focus();
 }
@@ -554,27 +565,44 @@ aiModalOverlay.addEventListener("click", (e) => {
   if (e.target === aiModalOverlay) closeAiModal();
 });
 
-aiBackBtn.addEventListener("click", () => showAiStep("paste"));
+aiBackBtn.addEventListener("click", () => {
+  resetAiPdfState();
+  showAiStep("paste");
+});
 
-aiFindBtn.addEventListener("click", async () => {
+// ---------- AI popup: shared send flow (paste, PDF, images, files) ----------
+const MAX_AI_TEXT = 60000; // cap very long extracted text (e.g. handbooks)
+const MAX_FILE_MB = 20; // friendly size limit for uploads
+
+aiFindBtn.addEventListener("click", () => {
   const text = aiTextArea.value.trim();
   if (!text) {
     aiTextArea.focus();
     return;
   }
+  sendToAi({ text });
+});
+
+// payload: { text } | { image } | { images: [...] } | { mode: "convert", file, fileName, mimeType }
+async function sendToAi(payload) {
   if (AI_URL === "PASTE_APPS_SCRIPT_URL_HERE") {
     showAiError("The AI helper isn't set up yet — ask the app's owner to add the Apps Script URL in app.js.");
     return;
   }
 
+  if (payload.text && payload.text.length > MAX_AI_TEXT) {
+    payload = { ...payload, text: payload.text.slice(0, MAX_AI_TEXT) };
+  }
+
   showAiStep("loading");
+  aiLoadingText.textContent = "Reading your message...";
   aiFindBtn.disabled = true;
   try {
     // text/plain, not application/json: Apps Script accepts it without CORS preflight
     const res = await fetch(AI_URL, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ text, today: todayStr() }),
+      body: JSON.stringify({ ...payload, today: todayStr() }),
     });
     if (!res.ok) throw new Error(`Server replied ${res.status}`);
     const data = await res.json();
@@ -584,11 +612,310 @@ aiFindBtn.addEventListener("click", async () => {
       return;
     }
     renderAiPreview(data);
+    if (payload.text && payload.text.length >= MAX_AI_TEXT) {
+      aiPdfNote.textContent =
+        "The text was very long, so only the first 60,000 characters were checked. Deadlines later in the document may be missing.";
+      aiPdfNote.classList.remove("hidden");
+    } else {
+      aiPdfNote.classList.add("hidden");
+    }
     showAiStep("review");
   } catch (err) {
     showAiError(`Couldn't read the message (${err.message || "network error"}). Check your connection and try again.`);
   } finally {
     aiFindBtn.disabled = false;
+  }
+}
+
+// ---------- AI popup: file upload (any file, like a chat app) ----------
+// pdf.js from cdnjs, loaded lazily on first use
+const PDFJS_URL = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+const PDFJS_WORKER_URL = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+// mammoth.js (.docx) and JSZip (.pptx), also from cdnjs
+const MAMMOTH_URL = "https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.13.0/mammoth.browser.min.js";
+const JSZIP_URL = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
+
+function loadScriptOnce(url, check) {
+  if (check()) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = url;
+    script.onload = () => {
+      if (check()) resolve();
+      else reject(new Error(`${url} loaded but did not set up its global`));
+    };
+    script.onerror = () => reject(new Error(`couldn't load ${url} from cdnjs`));
+    document.head.append(script);
+  });
+}
+
+function loadPdfJs() {
+  return loadScriptOnce(PDFJS_URL, () => window.pdfjsLib).then(() => {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+  });
+}
+
+function loadMammoth() {
+  return loadScriptOnce(MAMMOTH_URL, () => window.mammoth);
+}
+
+function loadJsZip() {
+  return loadScriptOnce(JSZIP_URL, () => window.JSZip);
+}
+
+const IMAGE_EXTS = ["png", "jpg", "jpeg", "webp"];
+const TEXT_EXTRACT_EXTS = ["pdf", "docx", "pptx"]; // handled in the browser
+
+function fileExtOf(name) {
+  const m = /\.([^.]+)$/.exec(name || "");
+  return m ? m[1].toLowerCase() : "";
+}
+
+function isImageFile(file) {
+  return IMAGE_EXTS.includes(fileExtOf(file.name)) || /^image\/(png|jpe?g|webp)$/.test(file.type);
+}
+
+// The single file currently chosen/pasted/dropped (one at a time)
+let aiSelectedFile = null;
+
+function setAiSelectedFile(file) {
+  aiSelectedFile = file;
+  aiPdfName.textContent = file ? file.name : "";
+  aiPdfInput.value = ""; // allow re-picking the same file via the picker
+  renderFilePreview();
+}
+
+function renderFilePreview() {
+  const file = aiSelectedFile;
+  if (!file) {
+    aiFilePreview.classList.add("hidden");
+    aiFilePreviewImg.classList.add("hidden");
+    aiFilePreviewText.textContent = "";
+    return;
+  }
+  aiFilePreview.classList.remove("hidden");
+  if (isImageFile(file)) {
+    const url = URL.createObjectURL(file);
+    aiFilePreviewImg.src = url;
+    aiFilePreviewImg.classList.remove("hidden");
+    aiFilePreviewImg.onload = () => URL.revokeObjectURL(url);
+    aiFilePreviewText.textContent = file.name;
+  } else {
+    aiFilePreviewImg.classList.add("hidden");
+    aiFilePreviewText.textContent = file.name;
+  }
+}
+
+aiFileRemove.addEventListener("click", () => setAiSelectedFile(null));
+
+// Resize an image file to max 1600px on the long side, JPEG quality 0.8.
+// Returns { base64, dataUrl }.
+async function resizeImageToJpeg(file, maxSide = 1600, quality = 0.8) {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const w = Math.round(bitmap.width * scale);
+    const h = Math.round(bitmap.height * scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, w, h);
+    const dataUrl = canvas.toDataURL("image/jpeg", quality);
+    return { base64: dataUrl.split(",")[1], dataUrl, width: w, height: h };
+  } finally {
+    bitmap.close();
+  }
+}
+
+// Render a PDF page to a JPEG (max 1600px), for scanned PDFs.
+async function renderPdfPageToJpeg(page, maxSide = 1600, quality = 0.8) {
+  const base = page.getViewport({ scale: 1 });
+  const scale = Math.min(4, Math.max(1, maxSide / Math.max(base.width, base.height)));
+  const viewport = page.getViewport({ scale });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(viewport.width);
+  canvas.height = Math.round(viewport.height);
+  await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+  const dataUrl = canvas.toDataURL("image/jpeg", quality);
+  return dataUrl.split(",")[1];
+}
+
+async function handleUploadFile(file) {
+  if (!file) return;
+
+  if (file.size > MAX_FILE_MB * 1024 * 1024) {
+    showAiError(`That file is ${(file.size / (1024 * 1024)).toFixed(1)} MB — the limit is ${MAX_FILE_MB} MB. Try a smaller file or a screenshot.`);
+    return;
+  }
+
+  setAiSelectedFile(file);
+
+  showAiStep("loading");
+  aiFindBtn.disabled = true;
+  try {
+    let payload;
+    if (isImageFile(file)) {
+      // Images: resize and send as base64 JPEG
+      aiLoadingText.textContent = "Reading image...";
+      const { base64 } = await resizeImageToJpeg(file);
+      payload = { image: base64 };
+    } else {
+      const ext = fileExtOf(file.name);
+      if (ext === "pdf") {
+        payload = await extractPdfPayload(file);
+      } else if (ext === "docx") {
+        aiLoadingText.textContent = "Reading Word document...";
+        await loadMammoth();
+        const arrayBuffer = await file.arrayBuffer();
+        const result = await window.mammoth.extractRawText({ arrayBuffer });
+        const text = (result.value || "").trim();
+        if (!text.replace(/\s+/g, "")) {
+          throw new Error("no text found in this document");
+        }
+        payload = { text };
+      } else if (ext === "pptx") {
+        payload = { text: await extractPptxText(file) };
+      } else {
+        // Anything else: let the server convert it
+        aiLoadingText.textContent = "Uploading file for conversion...";
+        payload = {
+          mode: "convert",
+          file: await fileToBase64(file),
+          fileName: file.name,
+          mimeType: file.type || "application/octet-stream",
+        };
+      }
+    }
+    await sendToAi(payload);
+  } catch (err) {
+    showAiError(`Couldn't read that file (${err.message || "unknown error"}). Try a different format or take a screenshot.`);
+  } finally {
+    aiFindBtn.disabled = false;
+  }
+}
+
+async function fileToBase64(file) {
+  const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let binary = "";
+  const chunk = 32768; // avoid call-stack limits on big files
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+// ---- PDF: extract text; scanned PDFs fall back to first-5-page images ----
+async function extractPdfPayload(file) {
+  await loadPdfJs();
+  const buf = await file.arrayBuffer();
+  const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+  const pageCount = pdf.numPages;
+  const pageTexts = [];
+  for (let p = 1; p <= pageCount; p++) {
+    aiLoadingText.textContent = `Reading PDF... page ${p} of ${pageCount}`;
+    const page = await pdf.getPage(p);
+    const content = await page.getTextContent();
+    const lines = [];
+    let lastY = null;
+    // Rebuild line breaks: items sharing a y position belong to one line
+    for (const item of content.items) {
+      if (item.str === undefined) continue;
+      const y = Math.round(item.transform[5]);
+      if (lastY !== null && Math.abs(y - lastY) > 2) lines.push("\n");
+      lines.push(item.str);
+      if (item.hasEOL) lines.push("\n");
+      lastY = y;
+    }
+    pageTexts.push(lines.join(""));
+  }
+
+  const text = pageTexts.join("\n\n").trim();
+  if (text.replace(/\s+/g, "").length >= 50) {
+    return { text };
+  }
+
+  // Almost no text -> scanned PDF: render the first 5 pages as JPEGs
+  const pageCount2 = Math.min(pageCount, 5);
+  const images = [];
+  for (let p = 1; p <= pageCount2; p++) {
+    aiLoadingText.textContent = `Scanned PDF — reading page ${p} of ${pageCount2} as image...`;
+    const page = await pdf.getPage(p);
+    images.push(await renderPdfPageToJpeg(page));
+  }
+  return { images };
+}
+
+// ---- .pptx: JSZip, read slide XMLs in slide order, collect <a:t> text ----
+async function extractPptxText(file) {
+  aiLoadingText.textContent = "Reading PowerPoint...";
+  await loadJsZip();
+  const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
+
+  // ppt/slides/slideN.xml -> sort by N, so slide 10 comes after slide 9
+  const slideNums = Object.keys(zip.files)
+    .map((name) => {
+      const m = /^ppt\/slides\/slide(\d+)\.xml$/.exec(name);
+      return m ? parseInt(m[1], 10) : null;
+    })
+    .filter((n) => n !== null)
+    .sort((a, b) => a - b);
+
+  if (slideNums.length === 0) {
+    throw new Error("no slides found — is this a valid .pptx file?");
+  }
+
+  const slideTexts = [];
+  for (let i = 0; i < slideNums.length; i++) {
+    const n = slideNums[i];
+    aiLoadingText.textContent = `Reading PowerPoint... slide ${i + 1} of ${slideNums.length}`;
+    const xml = await zip.file(`ppt/slides/slide${n}.xml`).async("string");
+    const texts = [...xml.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((m) => m[1]);
+    slideTexts.push(`Slide ${n}: ` + texts.join(" "));
+  }
+  return slideTexts.join("\n\n").trim();
+}
+
+aiPdfBtn.addEventListener("click", () => aiPdfInput.click());
+aiPdfInput.addEventListener("change", () => handleUploadFile(aiPdfInput.files[0]));
+
+// The whole AI popup is a drop zone (paste step visible): any file can be dropped
+["dragenter", "dragover"].forEach((evName) =>
+  aiModalOverlay.addEventListener(evName, (e) => {
+    if (aiStepPaste.classList.contains("hidden")) return;
+    e.preventDefault();
+    aiModalOverlay.classList.add("ai-drop-hover");
+  })
+);
+["dragleave", "drop"].forEach((evName) =>
+  aiModalOverlay.addEventListener(evName, (e) => {
+    if (aiStepPaste.classList.contains("hidden")) return;
+    e.preventDefault();
+    aiModalOverlay.classList.remove("ai-drop-hover");
+  })
+);
+aiModalOverlay.addEventListener("drop", (e) => {
+  if (aiStepPaste.classList.contains("hidden")) return;
+  e.preventDefault();
+  handleUploadFile(e.dataTransfer.files[0]);
+});
+
+// Ctrl+V: paste an image (or a copied file) straight into the popup
+document.addEventListener("paste", (e) => {
+  if (aiModalOverlay.classList.contains("hidden")) return;
+  if (aiStepPaste.classList.contains("hidden")) return;
+  // Let normal text pasting into the textarea work
+  if (document.activeElement === aiTextArea || document.activeElement === aiSubjectHint) return;
+  const items = e.clipboardData && e.clipboardData.items;
+  if (!items) return;
+  for (const item of items) {
+    if (item.kind !== "file") continue;
+    const file = item.getAsFile();
+    if (file) {
+      e.preventDefault();
+      handleUploadFile(file);
+      return;
+    }
   }
 });
 
@@ -597,7 +924,16 @@ function showAiError(message) {
   aiReviewMsg.textContent = message;
   aiPreviewList.innerHTML = "";
   aiAddBtn.classList.add("hidden");
+  aiPdfNote.classList.add("hidden");
   showAiStep("review");
+}
+
+function resetAiPdfState() {
+  aiPdfInput.value = "";
+  aiPdfName.textContent = "";
+  aiPdfNote.classList.add("hidden");
+  aiSelectedFile = null;
+  renderFilePreview();
 }
 
 function renderAiPreview(found) {
@@ -619,9 +955,11 @@ function normalizeAiItem(raw, index) {
     ? raw.type.charAt(0).toUpperCase() + raw.type.slice(1).toLowerCase()
     : "";
   const time = /^\d{2}:\d{2}$/.test(raw.due_time || "") ? raw.due_time : "23:59";
+  // AI found no subject -> fall back to the user's hint field
+  const hint = aiSubjectHint.value.trim().toUpperCase();
   return {
     // Keep the AI fields separate so edits only affect the preview
-    subject: (raw.subject || "").trim(),
+    subject: (raw.subject || "").trim() || hint,
     title: (raw.title || "").trim(),
     type,
     due_date: /^\d{4}-\d{2}-\d{2}$/.test(raw.due_date || "") ? raw.due_date : "",
@@ -740,6 +1078,8 @@ aiAddBtn.addEventListener("click", () => {
   if (added > 0) {
     saveItems();
     aiTextArea.value = "";
+    aiSubjectHint.value = "";
+    resetAiPdfState();
     render();
   } else {
     // Nothing valid selected: stay open so the user can fix things
