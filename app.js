@@ -199,6 +199,94 @@ let selectedDay = uiState.selectedDay || null; // {year, month, day} or null
 let doneCollapsed = true;
 let highlightedId = null; // tapped card -> tint calendar days up to its due date
 
+// ---------- Phone back gesture / back button ----------
+// Every popup, menu and in-app navigation step pushes a history entry, so the
+// phone's back gesture closes one layer at a time instead of leaving the app.
+// layerStack mirrors the pushed entries (bottom = oldest); popstate pops the
+// top entry and undoes exactly that one thing. Closing a layer the normal way
+// (Cancel, x, background tap) pops its entry too, so the back stack stays in
+// sync.
+const layerStack = []; // names of open layers / nav steps, in open order
+const layerClosers = {}; // name -> { isOpen, close }
+
+function registerBackLayer(name, isOpen, close) {
+  layerClosers[name] = { isOpen, close };
+}
+
+// popstate events caused by our own history.go() (one per go call, whatever n)
+let suppressedBacks = 0;
+// true while a popstate-driven close runs, so the close functions' popTo
+// calls don't queue a second history cleanup
+let closingFromPopstate = false;
+// entries to remove once the current task ends (see popTo)
+let pendingPops = 0;
+let popTimer = null;
+
+function pushLayer(name) {
+  if (pendingPops > 0) {
+    // A close is queued for the end of this task; this open reuses that
+    // history entry instead of racing the async go(-n) (menu swap, FAB ->
+    // form, palette switch). history.state goes stale, but it's never read:
+    // layerStack is the source of truth.
+    pendingPops--;
+  } else {
+    history.pushState({ duedueLayer: name }, "");
+  }
+  layerStack.push(name);
+}
+
+// Pops the named layer and everything stacked above it (e.g. closing the AI
+// popup also drops its review-step entry). The history.go runs after the
+// current task so a close immediately followed by an open renames the entry.
+function popTo(name) {
+  if (closingFromPopstate) return;
+  const idx = layerStack.lastIndexOf(name);
+  if (idx === -1) return;
+  pendingPops += layerStack.length - idx;
+  layerStack.length = idx;
+  if (!popTimer) {
+    popTimer = setTimeout(() => {
+      popTimer = null;
+      if (pendingPops > 0) {
+        const n = pendingPops;
+        pendingPops = 0;
+        suppressedBacks++;
+        history.go(-n);
+      }
+    }, 0);
+  }
+}
+
+window.addEventListener("popstate", () => {
+  if (suppressedBacks > 0) {
+    // Our own cleanup: the stack was already truncated, nothing to undo
+    suppressedBacks--;
+    return;
+  }
+  const name = layerStack.pop();
+  closingFromPopstate = true;
+  try {
+    if (name === "day-panel") {
+      backToComingUp();
+    } else if (name === "tab-calendar") {
+      switchTab("list");
+    } else if (name) {
+      const layer = layerClosers[name];
+      if (layer && layer.isOpen()) layer.close();
+    }
+  } finally {
+    closingFromPopstate = false;
+  }
+  if (name) return;
+  // Stack empty: still step back inside the app (covers tab/day restored
+  // from a previous session, which have no stack entries).
+  if (activeTab === "calendar") {
+    if (selectedDay) backToComingUp();
+    else switchTab("list");
+  }
+  // Otherwise: nothing open on the List tab -> the next back exits the app
+});
+
 // ---------- Duplicates ----------
 // Two items are duplicates when subject, due date and (similar) title match.
 function titleSimilar(a, b) {
@@ -670,6 +758,7 @@ function closeRemindMenu() {
   if (remindMenuEl) {
     remindMenuEl.remove();
     remindMenuEl = null;
+    popTo("remind-menu");
   }
 }
 
@@ -703,7 +792,7 @@ function remindMenuOption(iconName, label, description, onClick) {
 function openRemindMenu(card, item) {
   const wasOpen = remindMenuEl && remindMenuEl.parentElement === card;
   closeRemindMenu();
-  if (wasOpen) return; // tapping "⋯" again just closes it
+  if (wasOpen) return; // tapping the bell again just closes it
 
   const dotsBtn = card.querySelector(".item-actions .icon-btn:last-child");
   const menu = document.createElement("div");
@@ -724,6 +813,7 @@ function openRemindMenu(card, item) {
 
   dotsBtn.append(menu);
   remindMenuEl = menu;
+  pushLayer("remind-menu");
 }
 
 // Tap outside the menu (or pick an option) -> close it. The "⋯" click that
@@ -791,7 +881,15 @@ function switchTab(tab, { fromUser = true } = {}) {
 }
 
 tabButtons.forEach((btn) =>
-  btn.addEventListener("click", () => switchTab(btn.dataset.tab))
+  btn.addEventListener("click", () => {
+    if (btn.dataset.tab === "calendar" && activeTab !== "calendar") {
+      pushLayer("tab-calendar");
+    } else if (btn.dataset.tab === "list" && activeTab === "calendar") {
+      // Leaving the Calendar tab directly: drop its back entry too
+      popTo("tab-calendar");
+    }
+    switchTab(btn.dataset.tab);
+  })
 );
 
 // ---------- Modal (popup form) ----------
@@ -800,17 +898,25 @@ function openModal() {
   document.body.style.overflow = "hidden";
   if (!editingId) fields.date.value = fields.date.value || todayStr();
   fields.subject.focus();
+  pushLayer("form");
 }
 
 function closeModal() {
+  if (!modalOverlay.classList.contains("hidden")) popTo("form");
   modalOverlay.classList.add("hidden");
   document.body.style.overflow = "";
   cancelEdit();
 }
 
 fab.addEventListener("click", () => {
-  const open = fabMenu.classList.toggle("hidden");
-  fab.setAttribute("aria-expanded", String(!open));
+  const wasHidden = fabMenu.classList.contains("hidden");
+  if (wasHidden) {
+    fabMenu.classList.remove("hidden");
+    pushLayer("fab-menu");
+  } else {
+    closeFabMenu();
+  }
+  fab.setAttribute("aria-expanded", String(wasHidden));
 });
 
 // Choose an option -> close the menu and open the right flow
@@ -826,6 +932,7 @@ fabAiOption.addEventListener("click", () => {
 });
 
 function closeFabMenu() {
+  if (!fabMenu.classList.contains("hidden")) popTo("fab-menu");
   fabMenu.classList.add("hidden");
   fab.setAttribute("aria-expanded", "false");
 }
@@ -923,14 +1030,20 @@ function openAiModal() {
   resetAiPdfState();
   showAiStep("paste");
   aiTextArea.focus();
+  pushLayer("ai");
 }
 
 function closeAiModal() {
+  if (!aiModalOverlay.classList.contains("hidden")) popTo("ai");
   aiModalOverlay.classList.add("hidden");
   document.body.style.overflow = "";
 }
 
 function showAiStep(step) {
+  const wasReview = !aiStepReview.classList.contains("hidden");
+  const nowReview = step === "review";
+  if (nowReview && !wasReview) pushLayer("ai-review");
+  if (wasReview && !nowReview && step === "paste") popTo("ai-review");
   aiStepPaste.classList.toggle("hidden", step !== "paste");
   aiStepLoading.classList.toggle("hidden", step !== "loading");
   aiStepReview.classList.toggle("hidden", step !== "review");
@@ -1726,6 +1839,7 @@ function renderCalendar() {
       }
       selectedDay = { year: calYear, month: calMonth, day: d };
       saveUiState();
+      pushLayer("day-panel");
       renderCalendar();
       showDayPanel(selectedDay);
     });
@@ -1846,6 +1960,7 @@ function openLegendPalette(anchor, subject) {
 
   anchor.append(wrap);
   legendPaletteEl = wrap;
+  pushLayer("palette");
 }
 
 function renameSubject(oldSubject, rawName) {
@@ -1888,6 +2003,7 @@ function closeLegendPalette() {
   if (legendPaletteEl) {
     legendPaletteEl.remove();
     legendPaletteEl = null;
+    popTo("palette");
   }
 }
 
@@ -1926,6 +2042,7 @@ function showDayPanel({ year, month, day }) {
 }
 
 function backToComingUp() {
+  if (selectedDay) popTo("day-panel");
   selectedDay = null;
   saveUiState();
   calDayPanel.classList.add("hidden");
@@ -1967,6 +2084,7 @@ document.getElementById("cal-today").addEventListener("click", () => {
 
   selectedDay = { year: calYear, month: calMonth, day: now.getDate() };
   saveUiState();
+  pushLayer("day-panel");
   renderCalendar();
   showDayPanel(selectedDay);
 });
@@ -1988,6 +2106,41 @@ setInterval(render, 60 * 1000);
 // Chip labels switch between 4 digits (phone) and full codes (laptop),
 // so re-render when the viewport crosses the phone breakpoint.
 window.matchMedia("(max-width: 699px)").addEventListener("change", render);
+
+// Register every back-closable layer: popstate closes the top open one
+registerBackLayer(
+  "palette",
+  () => !!legendPaletteEl,
+  () => closeLegendPalette()
+);
+registerBackLayer(
+  "remind-menu",
+  () => !!remindMenuEl,
+  () => closeRemindMenu()
+);
+registerBackLayer(
+  "fab-menu",
+  () => !fabMenu.classList.contains("hidden"),
+  () => closeFabMenu()
+);
+registerBackLayer(
+  "ai-review",
+  () => !aiStepReview.classList.contains("hidden"),
+  () => {
+    resetAiPdfState();
+    showAiStep("paste");
+  }
+);
+registerBackLayer(
+  "ai",
+  () => !aiModalOverlay.classList.contains("hidden"),
+  () => closeAiModal()
+);
+registerBackLayer(
+  "form",
+  () => !modalOverlay.classList.contains("hidden"),
+  () => closeModal()
+);
 
 switchTab(activeTab, { fromUser: false });
 render();

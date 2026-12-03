@@ -1,12 +1,15 @@
 /* DueDue service worker — network-first.
    Always fetches the newest files from the network; the cache is only a
-   fallback for offline, so committed updates show up on the next load. */
+   fallback for offline, so committed updates show up on the next load.
+   index.html loads style.css/app.js with a ?v= version query (cache
+   busting), so cache lookups ignore the query string: after a version
+   bump the new URL still finds the freshly cached file. */
 
 const CACHE_NAME = "duedue-v1";
 const APP_SHELL = [
   "index.html",
-  "style.css",
-  "app.js",
+  "style.css?v=15",
+  "app.js?v=15",
   "manifest.json",
   "icons/icon-192.png",
   "icons/icon-512.png",
@@ -32,6 +35,14 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// cache.match ignoring the ?v= query so any version of a file can serve
+// as the offline fallback
+function matchIgnoringQuery(req) {
+  return caches.open(CACHE_NAME).then((cache) =>
+    cache.match(req, { ignoreSearch: true })
+  );
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
@@ -50,9 +61,10 @@ self.addEventListener("fetch", (event) => {
         return response;
       })
       .catch(() =>
-        caches
-          .match(req.mode === "navigate" ? "index.html" : req)
-          .then((cached) => cached || Response.error())
+        req.mode === "navigate"
+          ? matchIgnoringQuery(new Request("index.html"))
+          : matchIgnoringQuery(req)
+              .then((cached) => cached || Response.error())
       )
   );
 });
