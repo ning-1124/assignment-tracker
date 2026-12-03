@@ -428,6 +428,17 @@ main {
   margin: 4px 0 2px;
   word-wrap: break-word;
   color: var(--text);
+  /* Collapsed: max 2 lines, cut with "…" */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.item.expanded .item-title {
+  display: block;
+  -webkit-line-clamp: none;
+  overflow: visible;
 }
 
 .item.done .item-title {
@@ -445,6 +456,27 @@ main {
   margin-top: 2px;
   white-space: pre-wrap;
   word-wrap: break-word;
+  /* Collapsed: single line, cut with "…" */
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.item.expanded .notes {
+  display: block;
+  -webkit-line-clamp: none;
+  overflow: visible;
+}
+
+/* Desktop: hover expands the card (phones use tap, in app.js) */
+@media (hover: hover) {
+  .item:not(.done):hover .item-title,
+  .item:not(.done):hover .notes {
+    display: block;
+    -webkit-line-clamp: none;
+    overflow: visible;
+  }
 }
 
 /* One small square per day left, filled with the urgency color */
@@ -1053,6 +1085,21 @@ textarea:focus {
 
 .ai-preview-item.ai-preview-dup .ai-preview-head-text {
   color: var(--muted);
+}
+
+/* Past-due badge in the AI preview (red, like overdue cards) */
+.ai-past-badge {
+  font-size: 0.62rem;
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  background: var(--danger);
+  color: #FFFFFF;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  padding: 1px 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Selected day panel */

@@ -649,9 +649,15 @@ function createCard(item) {
   actions.append(checkBtn, editBtn, deleteBtn, dotsBtn);
   li.append(body, due, actions);
 
-  // Tap the card body -> tint calendar days from today to this due date
+  // Tap the card body -> expand full title/notes + tint calendar days
   const tap = (e) => {
     if (e.target.closest("button")) return;
+    // Desktop hover already expands, so tapping is a phone thing: toggle
+    if (window.matchMedia("(hover: none)").matches) {
+      const wasExpanded = li.classList.contains("expanded");
+      document.querySelectorAll(".item.expanded").forEach((el) => el.classList.remove("expanded"));
+      if (!wasExpanded) li.classList.add("expanded");
+    }
     highlightItem(item.id);
   };
   li.addEventListener("click", tap);
@@ -1382,6 +1388,12 @@ function createAiPreviewRow(item, index) {
   }));
   if (isDup) li.classList.add("ai-preview-dup");
 
+  // Due date already in the past -> unchecked by default + labeled
+  const isPast =
+    item.due_date &&
+    getDue({ date: item.due_date, time: item.due_time }) < new Date();
+  if (isPast) li.classList.add("ai-preview-past");
+
   // Whole row header is one label: tap anywhere on it to (un)check
   const head = document.createElement("label");
   head.className = "ai-preview-head";
@@ -1389,7 +1401,7 @@ function createAiPreviewRow(item, index) {
   const check = document.createElement("input");
   check.type = "checkbox";
   check.className = "ai-check";
-  check.checked = !isDup;
+  check.checked = !isDup && !isPast;
 
   // Color hint: same square as real cards, from the same subject-hash
   const swatch = document.createElement("span");
@@ -1406,6 +1418,13 @@ function createAiPreviewRow(item, index) {
     const badge = document.createElement("span");
     badge.className = "ai-dup-badge";
     badge.textContent = "Already in your list";
+    head.append(badge);
+  }
+
+  if (isPast) {
+    const badge = document.createElement("span");
+    badge.className = "ai-past-badge";
+    badge.textContent = "Already past";
     head.append(badge);
   }
 
