@@ -1,57 +1,48 @@
 /* ============================================================
-   THEME — the whole visual style lives in this one block.
+   THEME — calm, clean, premium.
+   Most things are quiet; only the important things stand out.
+   Hierarchy: 1) logo + today's date, 2) days-left numbers,
+   3) everything else (small grey text, thin light borders).
    Change these values to re-skin the entire app.
    ============================================================ */
 :root {
   /* Base */
-  --bg: #FFFFFF;            /* page background */
-  --text: #111111;          /* near-black text */
-  --muted: #555555;         /* secondary text */
-  --ink: #111111;           /* borders, shadows, icons, text on yellow */
+  --bg: #FFFFFF;
+  --text: #1A1A1A;
+  --muted: #8A8A8A;
+  --line: #ECECEC;
+  --border: 1px solid var(--line);
+  --radius: 14px;
 
   /* Accents & status */
-  --accent: #FFD60A;        /* yellow: logo highlight, active nav, today, <=3 days left */
-  --danger: #D62828;        /* overdue card background */
-  --danger-text: #FFFFFF;   /* text on overdue cards */
-  --caught-up: #43AA8B;     /* green "All caught up" chip */
-  --done-bg: #F2F2F2;       /* done card background */
-  --done-text: #777777;     /* done card text */
+  --accent: #FFD60A;        /* yellow: logo "Due", today, active nav dot, +, <=3-day label */
+  --accent-soft: #FFF3B0;   /* week pill */
+  --danger: #C62828;        /* overdue only */
+  --danger-soft: #FDECEC;
+  --green: #2F9E6B;         /* "All caught up" chip */
+  --green-soft: #E7F5EF;
 
-  /* Card / badge surfaces */
-  --card: #FFFFFF;
-  --badge-bg: #111111;
-  --badge-text: #FFFFFF;
-
-  /* Structure */
-  --border-width: 2px;
-  --border: var(--border-width) solid var(--ink);
-  --radius: 6px;            /* small corners everywhere */
-  --radius-round: 50%;      /* circular buttons (FAB, check) */
-  --stripe-width: 6px;      /* urgency stripe on card left edges */
-  --shadow: 3px 3px 0 var(--ink); /* hard shadow, no blur */
-  --shadow-none: none;
+  /* Chip surfaces */
+  --chip-bg: #F4F4F4;
+  --chip-text: #555555;
 
   /* Typography */
   --font: "Space Grotesk", "Segoe UI", Arial, sans-serif;
-  --weight-normal: 500;
+  --weight-normal: 400;
+  --weight-medium: 500;
   --weight-bold: 700;
 
-  /* Subject colors (flat, strong; also used for calendar chips) */
-  --subject-colors: #3A86FF, #06D6A0, #FF006E, #8338EC, #FB5607;
+  /* Soft elevation for popups only (no hard shadows anywhere) */
+  --shadow-soft: 0 12px 32px rgba(0, 0, 0, 0.12);
 
   /* Calendar tint (hex alpha, 00-FF) for the highlighted card's day range */
-  --tint-alpha: 30;
+  --tint-alpha: 26;
 
   /* Week-number column width on the calendar grid */
-  --cal-week-col: 24px;
+  --cal-week-col: 22px;
 
   /* Modal */
-  --overlay: rgba(17, 17, 17, 0.55);
-
-  /* FAB */
-  --fab-size: 56px;
-  --fab-accent: var(--accent);
-  --fab-margin: 20px;       /* distance from screen edges on phones */
+  --overlay: rgba(0, 0, 0, 0.32);
 }
 
 * {
@@ -64,8 +55,9 @@ body {
   font-weight: var(--weight-normal);
   background: var(--bg);
   color: var(--text);
-  /* room for the fixed bottom nav bar (the + lives inside it now) */
-  padding-bottom: calc(110px + env(safe-area-inset-bottom));
+  -webkit-font-smoothing: antialiased;
+  /* room for the fixed bottom nav bar (the + lives inside it) */
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
   position: relative;
   min-height: 100vh;
 }
@@ -75,194 +67,528 @@ body {
   margin: 0 auto;
 }
 
-/* ---- Header ---- */
-.app-header {
-  background: var(--bg);
-  border-bottom: var(--border);
-  padding: 14px 18px 12px;
-  color: var(--text);
-  box-shadow: var(--shadow-none);
+button {
+  font-family: inherit;
 }
 
-/* Row 1: logo left, gear far right */
+button:focus-visible,
+.subject-row:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* ---- Header (stacked rows) ---- */
+.app-header {
+  background: var(--bg);
+  padding: 18px 16px 12px;
+}
+
+/* Row 1: logo left, plain grey gear far right (no box) */
 .header-row1 {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .app-name {
   margin: 0;
-  font-size: 1.7rem;
+  font-size: 1.6rem;
   font-weight: var(--weight-bold);
-  letter-spacing: 0.5px;
+  letter-spacing: -0.02em;
 }
 
 .app-name .logo-highlight {
-  background: var(--accent);
-  padding: 0 4px;
-  margin-left: -4px;
-  border-radius: var(--radius);
+  color: var(--accent);
 }
 
 .gear-btn {
-  border: var(--border);
-  background: var(--card);
-  border-radius: var(--radius);
-  font-size: 0.95rem;
-  line-height: 1;
-  padding: 5px 8px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  padding: 6px;
+  border-radius: 10px;
   cursor: pointer;
-  font-family: inherit;
-  color: var(--text);
+  line-height: 0;
+  display: inline-flex;
   flex-shrink: 0;
 }
 
 .gear-btn:hover {
-  background: var(--accent);
+  color: var(--text);
+  background: var(--chip-bg);
 }
 
-/* Row 2: big day number + two small lines (left), status chips (right) */
+/* Row 2: "Fri, 4 Dec · [Week 8]" */
 .header-row2 {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 12px;
-}
-
-/* Chips column: right-aligned so both chips line up with the big date */
-.header-chips {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-  flex-shrink: 0;
+  gap: 8px;
+  margin-bottom: 10px;
+  min-height: 22px;
 }
 
 .header-date {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-/* "03" — big bold day number */
-.big-day {
-  font-size: 40px;
+  font-size: 1.05rem;
   font-weight: var(--weight-bold);
-  line-height: 1;
-  letter-spacing: 1px;
-}
-
-.date-lines {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  line-height: 1.15;
-}
-
-/* "THURSDAY" */
-.day-name {
-  font-size: 0.72rem;
-  font-weight: var(--weight-bold);
-  text-transform: uppercase;
-  letter-spacing: 1.2px;
   color: var(--text);
 }
 
-/* "DEC · WEEK 8" — the week part highlighted in yellow */
-.date-month-week {
-  font-size: 0.72rem;
-  font-weight: var(--weight-bold);
-  text-transform: uppercase;
-  letter-spacing: 1.2px;
+.header-date-sep {
   color: var(--muted);
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  font-weight: var(--weight-normal);
 }
 
-.week-chip {
-  background: var(--accent);
-  border: 1px solid var(--ink);
-  border-radius: var(--radius);
-  padding: 0 6px;
-  color: var(--ink);
+.week-pill {
+  background: var(--accent-soft);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.72rem;
+  font-weight: var(--weight-medium);
   white-space: nowrap;
 }
 
-/* Right side chips, stacked */
-.header-chips {
+/* Row 3: the two soft chips */
+.header-row3 {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .chip {
   font-size: 0.72rem;
-  font-weight: var(--weight-bold);
-  border: var(--border);
-  border-radius: var(--radius);
-  padding: 2px 10px;
-  background: var(--card);
-  color: var(--text);
+  font-weight: var(--weight-medium);
+  border-radius: 999px;
+  padding: 4px 11px;
+  background: var(--chip-bg);
+  color: var(--chip-text);
   white-space: nowrap;
 }
 
-/* "N overdue": red; or "✓ All caught up": green when nothing is overdue */
+/* "N overdue": soft red; "✓ All caught up": soft green */
 .chip-overdue {
-  background: var(--danger);
-  border-color: var(--danger);
-  color: #FFFFFF;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .chip-overdue.all-caught-up {
-  background: var(--caught-up);
-  border-color: var(--caught-up);
+  background: var(--green-soft);
+  color: var(--green);
 }
 
-/* "⬇ Install app": same style as the due chip, shown only when the
-   browser offers installation (beforeinstallprompt) */
+/* "⬇ Install app": same quiet pill, shown only when the browser
+   offers installation (beforeinstallprompt) */
 .install-btn {
   font-size: 0.72rem;
-  font-weight: var(--weight-bold);
-  background: var(--card);
-  color: var(--text);
-  border: var(--border);
-  border-radius: var(--radius);
-  padding: 2px 10px;
+  font-weight: var(--weight-medium);
+  background: var(--chip-bg);
+  color: var(--chip-text);
+  border: none;
+  border-radius: 999px;
+  padding: 4px 11px;
   cursor: pointer;
-  font-family: inherit;
 }
 
 .install-btn:hover {
+  background: #EBEBEB;
+  color: var(--text);
+}
+
+/* ---- Bottom navigation: flat white bar, thin top line ---- */
+.bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+  padding: 8px 14px calc(8px + env(safe-area-inset-bottom));
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.bottom-nav-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  background: none;
+  font-size: 0.68rem;
+  font-weight: var(--weight-normal);
+  letter-spacing: 0.2px;
+  color: var(--muted);
+  cursor: pointer;
+  position: relative;
+}
+
+.bottom-nav-btn:hover {
+  color: var(--text);
+}
+
+.bottom-nav-btn.active {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+/* Small yellow dot under the active item */
+.bottom-nav-btn::after {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: transparent;
+  margin-top: 1px;
+}
+
+.bottom-nav-btn.active::after {
   background: var(--accent);
 }
 
-/* ---- Per-card "⋯" reminders menu ---- */
-/* The card's "⋯" button anchors the popover; it needs a positioning context */
-.icon-btn:has(.remind-menu) {
+/* Yellow + circle in the middle of the bar */
+.bottom-add {
+  justify-self: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: none;
+  background: var(--accent);
+  color: var(--text);
+  font-size: 1.6rem;
+  font-weight: var(--weight-normal);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.bottom-add:hover {
+  background: #F5CC00;
+}
+
+.bottom-add:active {
+  transform: scale(0.96);
+}
+
+/* Small red dot-badge with the overdue count on the List icon */
+.nav-badge {
+  position: absolute;
+  top: -1px;
+  left: calc(50% + 8px);
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.6rem;
+  font-weight: var(--weight-bold);
+  background: var(--danger);
+  color: #FFFFFF;
+  border-radius: 999px;
+  border: 2px solid var(--bg);
+}
+
+h2 {
+  font-size: 1rem;
+  margin: 0 0 12px;
+  font-weight: var(--weight-bold);
+}
+
+main {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 8px 16px 16px;
+}
+
+/* ---- Groups (list tab) ---- */
+.group {
+  margin-bottom: 22px;
+}
+
+/* Section titles: small grey letter-spaced caps, no lines */
+.group-title,
+.cal-coming-up-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 0.68rem;
+  font-weight: var(--weight-medium);
+  text-transform: uppercase;
+  letter-spacing: 1.4px;
+  color: var(--muted);
+  margin: 0 0 10px;
+  font-family: inherit;
+}
+
+.group-title .count {
+  color: var(--muted);
+  font-weight: var(--weight-normal);
+  letter-spacing: 0.5px;
+}
+
+.group-title .count::before {
+  content: "·";
+  margin-right: 6px;
+  color: #CFCFCF;
+}
+
+.group-overdue .group-title,
+.group-overdue .group-title .count {
+  color: var(--danger);
+}
+
+.group-toggle {
+  width: 100%;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 0;
+  text-align: left;
+}
+
+.group-toggle:hover .count {
+  color: var(--text);
+}
+
+.card-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ---- Compact cards: one quiet row, expandable ---- */
+.item {
+  background: #FFFFFF;
+  border: var(--border);
+  border-radius: var(--radius);
+  padding: 11px 14px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.item:hover {
+  border-color: #DEDEDE;
+}
+
+/* Left: empty round check circle with a light grey border */
+.check-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid #D6D6D6;
+  background: #FFFFFF;
+  color: transparent;
+  font-size: 0.7rem;
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.check-btn:hover {
+  border-color: var(--text);
+}
+
+.check-btn.checked {
+  background: var(--text);
+  border-color: var(--text);
+  color: #FFFFFF;
+}
+
+.item-body {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Small grey meta line: subject dot + code + type */
+.item-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.73rem;
+  color: var(--muted);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.subject-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* Bold one-line title, cut with "…" */
+.item-title {
+  font-weight: var(--weight-bold);
+  font-size: 0.95rem;
+  margin-top: 2px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Expanded details: due date/time, full notes, action text buttons */
+.item-details {
+  display: none;
+}
+
+.item.expanded .item-details {
+  display: block;
+}
+
+.item-details {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  cursor: default;
+}
+
+.item-date {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.notes {
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin-top: 4px;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+.item-actions-row {
+  display: flex;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+.text-btn {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+  padding: 5px 10px;
+  border-radius: 8px;
+}
+
+.text-btn:hover {
+  background: var(--chip-bg);
+}
+
+.text-btn.danger {
+  color: var(--danger);
+}
+
+.text-btn.danger:hover {
+  background: var(--danger-soft);
+}
+
+/* Done: quiet grey, crossed-out title */
+.item.done .item-title {
+  color: var(--muted);
+  text-decoration: line-through;
+  font-weight: var(--weight-medium);
+}
+
+.item.done .item-meta,
+.item.done .item-date,
+.item.done .notes {
+  color: #ADADAD;
+}
+
+.item.done .subject-dot {
+  opacity: 0.5;
+}
+
+/* Right: days left — the number that matters */
+.due-block {
+  flex-shrink: 0;
+  text-align: center;
+  min-width: 46px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.due-big {
+  font-size: 1.2rem;
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  color: var(--text);
+}
+
+.due-label {
+  font-size: 0.62rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* <= 3 days left: small yellow label */
+.due-soon .due-label {
+  background: var(--accent);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-weight: var(--weight-medium);
+}
+
+/* Overdue: red "31d / late" */
+.due-red .due-big,
+.due-red .due-label {
+  color: var(--danger);
+}
+
+.item.done .due-done {
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ---- Per-card reminders popover (opens under "Remind") ---- */
+.text-btn:has(.remind-menu) {
   position: relative;
 }
 
 .remind-menu {
   position: absolute;
-  top: -8px;
-  right: calc(100% + 8px);
+  top: calc(100% + 6px);
+  left: 0;
   z-index: 40;
-  background: var(--card);
+  background: #FFFFFF;
   border: var(--border);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-soft);
   padding: 4px;
   display: flex;
   flex-direction: column;
-  min-width: 218px;
-  line-height: 1.3; /* reset the .icon-btn's line-height: 0 */
+  min-width: 225px;
+  line-height: 1.3;
 }
 
 .remind-menu-option {
@@ -271,28 +597,23 @@ body {
   gap: 10px;
   padding: 8px 10px;
   border: none;
-  border-radius: var(--radius);
+  border-radius: 10px;
   background: none;
-  font-family: inherit;
-  font-size: 0.85rem;
-  font-weight: var(--weight-bold);
+  font-size: 0.82rem;
+  font-weight: var(--weight-medium);
   color: var(--text);
   cursor: pointer;
   text-align: left;
 }
 
-.remind-menu-option + .remind-menu-option {
-  margin-top: 2px;
-}
-
 .remind-menu-option:hover {
-  background: var(--accent);
+  background: var(--chip-bg);
 }
 
 .remind-menu-icon {
   flex-shrink: 0;
   display: inline-flex;
-  color: var(--ink);
+  color: var(--muted);
 }
 
 .remind-menu-text {
@@ -308,460 +629,16 @@ body {
   color: var(--muted);
 }
 
-/* ---- Bottom navigation: List | + | Calendar in equal thirds ---- */
-.bottom-nav {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 60;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  align-items: center;
-  padding: 8px 14px calc(8px + env(safe-area-inset-bottom));
-  background: var(--bg);
-  border-top: var(--border);
-  max-width: 560px;
-  margin: 0 auto;
-}
-
-.bottom-nav-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  width: 100%;
-  padding: 6px 8px;
-  font-size: 0.72rem;
-  font-weight: var(--weight-bold);
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
-  color: var(--muted);
-  background: var(--card);
-  border: var(--border);
-  border-radius: var(--radius);
-  cursor: pointer;
-  font-family: inherit;
-  position: relative;
-}
-
-.bottom-nav-btn.active {
-  color: var(--ink);
-  background: var(--accent);
-}
-
-/* Round yellow + in the middle of the bar, slightly raised */
-.bottom-add {
-  justify-self: center;
-  width: 52px;
-  height: 52px;
-  margin-top: -26px; /* raised above the bar's top edge */
-  border-radius: var(--radius-round);
-  border: var(--border);
-  background: var(--fab-accent);
-  color: var(--ink);
-  font-size: 1.7rem;
-  font-weight: var(--weight-bold);
-  line-height: 1;
-  cursor: pointer;
-  box-shadow: var(--shadow);
-  font-family: inherit;
-}
-
-.bottom-add:hover {
-  transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 var(--ink);
-}
-
-.bottom-add:active {
-  transform: translate(2px, 2px);
-  box-shadow: var(--shadow-none);
-}
-
-/* Small red badge with the overdue count on the List button */
-.nav-badge {
-  position: absolute;
-  top: -7px;
-  right: -7px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.66rem;
-  font-weight: var(--weight-bold);
-  background: var(--danger);
-  color: #FFFFFF;
-  border: 1px solid var(--ink);
-  border-radius: var(--radius-round);
-}
-
-h2 {
-  font-size: 1rem;
-  margin: 0 0 12px;
-  font-weight: var(--weight-bold);
-}
-
-main {
-  max-width: 560px;
-  margin: 0 auto;
-  padding: 16px;
-}
-
-/* ---- Groups (list tab) ---- */
-.group {
-  margin-bottom: 22px;
-}
-
-.group-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.8rem;
-  font-weight: var(--weight-bold);
-  text-transform: uppercase;
-  letter-spacing: 0.8px;
-  color: var(--muted);
-  margin: 0 0 8px;
-}
-
-.group-title::after {
-  content: "";
-  flex: 1;
-  height: var(--border-width);
-  background: var(--ink);
-}
-
-.group-title .count {
-  background: var(--badge-bg);
-  color: var(--badge-text);
-  border-radius: var(--radius);
-  padding: 0 8px;
-  font-size: 0.75rem;
-}
-
-.group-overdue .group-title { color: var(--danger); }
-
-.group-toggle {
-  width: 100%;
-  border: none;
-  background: none;
-  cursor: pointer;
-  font-family: inherit;
-  padding: 0;
-}
-
-.group-toggle:hover .count {
-  background: var(--muted);
-}
-
-.card-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-/* ---- Compact cards ---- */
-.item {
-  background: var(--card);
-  border: var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 10px 12px 10px calc(12px + var(--stripe-width));
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  cursor: pointer;
-  position: relative;
-}
-
-/* Urgency stripe on the left edge (colored by urgency class) */
-.item::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: var(--stripe-width);
-  border-radius: var(--radius) 0 0 var(--radius);
-}
-
-.item.urgency-danger::before { background: var(--danger); }
-.item.urgency-warn::before { background: var(--accent); }
-.item.urgency-later::before { background: var(--ink); }
-
-/* Done: light grey, grey text, crossed-out title */
-.item.done {
-  background: var(--done-bg);
-  color: var(--done-text);
-  box-shadow: var(--shadow-none);
-  cursor: default;
-}
-
-.item.done::before { background: var(--done-text); }
-
-.item.done .item-date,
-.item.done .notes {
-  color: var(--done-text);
-}
-
-.item.done .item-title {
-  text-decoration: line-through;
-  font-weight: var(--weight-normal);
-}
-
-.item.done .subject-swatch {
-  opacity: 0.5;
-}
-
-.item-body {
-  flex: 1;
-  min-width: 0;
-}
-
-.item-top {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-/* Subject code: colored square + bold code text */
-.subject-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.75rem;
-  font-weight: var(--weight-bold);
-  letter-spacing: 0.4px;
-  white-space: nowrap;
-  color: var(--text);
-}
-
-.subject-swatch {
-  width: 11px;
-  height: 11px;
-  border-radius: 2px;
-  display: inline-block;
-  flex-shrink: 0;
-}
-
-/* Type: small grey outlined text */
-.type-tag {
-  font-size: 0.68rem;
-  font-weight: var(--weight-normal);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--muted);
-  border: 1px solid var(--muted);
-  border-radius: var(--radius);
-  padding: 0 6px;
-  line-height: 1.4;
-}
-
-.item.done .type-tag {
-  color: var(--done-text);
-  border-color: var(--done-text);
-}
-
-.item-title {
-  font-weight: var(--weight-bold);
-  font-size: 1.05rem;
-  margin: 4px 0 2px;
-  word-wrap: break-word;
-  color: var(--text);
-  /* Collapsed: max 2 lines, cut with "…" */
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.item.expanded .item-title {
-  display: block;
-  -webkit-line-clamp: none;
-  overflow: visible;
-}
-
-.item.done .item-title {
-  color: var(--done-text);
-}
-
-.item-date {
-  font-size: 0.75rem;
-  color: var(--muted);
-}
-
-.notes {
-  font-size: 0.75rem;
-  color: var(--muted);
-  margin-top: 2px;
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  /* Collapsed: single line, cut with "…" */
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.item.expanded .notes {
-  display: block;
-  -webkit-line-clamp: none;
-  overflow: visible;
-}
-
-/* Desktop: hover expands the card (phones use tap, in app.js) */
-@media (hover: hover) {
-  .item:not(.done):hover .item-title,
-  .item:not(.done):hover .notes {
-    display: block;
-    -webkit-line-clamp: none;
-    overflow: visible;
-  }
-}
-
-/* One small square per day left, filled with the urgency color */
-.day-squares {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-  margin-top: 5px;
-}
-
-.day-squares .sq {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  border: 1px solid var(--ink);
-  background: var(--card);
-}
-
-.day-squares .sq.sq-danger { background: var(--danger); }
-.day-squares .sq.sq-warn { background: var(--accent); }
-/* "later" squares: unfilled outline, so distance reads at a glance */
-
-.item.done .day-squares {
-  display: none;
-}
-
-/* Big countdown on the right */
-.due-block {
-  flex-shrink: 0;
-  text-align: center;
-  min-width: 64px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-}
-
-.due-big {
-  font-size: 1.9rem;
-  font-weight: var(--weight-bold);
-  line-height: 1;
-  color: var(--text);
-}
-
-.item.urgency-danger .due-big { color: var(--danger); }
-.item.urgency-warn .due-big { color: var(--text); }
-.item.urgency-later .due-big { color: var(--text); }
-
-.due-label {
-  font-size: 0.66rem;
-  font-weight: var(--weight-bold);
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.item.urgency-danger .due-label,
-.item.urgency-warn .due-label {
-  padding: 1px 6px;
-  border-radius: var(--radius);
-}
-
-.item.urgency-danger .due-label {
-  background: var(--danger);
-  color: #FFFFFF;
-}
-
-.item.urgency-warn .due-label {
-  background: var(--accent);
-  color: var(--ink);
-}
-
-/* 4+ days: white badge with black border */
-.item.urgency-later .due-label {
-  background: var(--card);
-  border: var(--border);
-  color: var(--text);
-}
-
-.item.done .due-label {
-  color: var(--done-text);
-}
-
-.item.done .due-big { display: none; }
-
-.due-done {
-  font-size: 0.75rem;
-  font-weight: var(--weight-bold);
-  color: var(--done-text);
-  border: 1px solid var(--done-text);
-  border-radius: var(--radius);
-  padding: 2px 8px;
-  white-space: nowrap;
-}
-
-.item-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex-shrink: 0;
-}
-
-.check-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-round);
-  border: var(--border);
-  background: #fff;
-  color: var(--ink);
-  font-size: 0.9rem;
-  font-weight: var(--weight-bold);
-  line-height: 1;
-  cursor: pointer;
-  padding: 0;
-}
-
-.check-btn:hover {
-  background: var(--accent);
-}
-
-.check-btn.checked {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--accent);
-}
-
-/* Line icon buttons (inline SVG, stroke = currentColor) */
+/* Line icon / text close buttons (✕ in popups) */
 .icon-btn {
   border: none;
   background: none;
   cursor: pointer;
-  font-size: 0;
-  padding: 4px 6px;
-  border-radius: var(--radius);
-  color: var(--ink);
-  line-height: 0;
+  font-size: 0.85rem;
+  padding: 5px 8px;
+  border-radius: 8px;
+  color: var(--muted);
+  line-height: 1;
 }
 
 .icon-btn svg {
@@ -769,7 +646,8 @@ main {
 }
 
 .icon-btn:hover {
-  background: var(--accent);
+  background: var(--chip-bg);
+  color: var(--text);
 }
 
 .icon-btn.delete:hover {
@@ -781,6 +659,7 @@ main {
   text-align: center;
   color: var(--muted);
   padding: 24px 0;
+  font-size: 0.85rem;
 }
 
 .hidden {
@@ -790,14 +669,12 @@ main {
 /* Small grey version marker at the bottom of the page */
 .version-footer {
   text-align: center;
-  font-size: 0.66rem;
-  color: var(--muted);
+  font-size: 0.64rem;
+  color: #BDBDBD;
   padding: 14px 0 6px;
 }
 
-/* ---- Old floating FAB: removed (the + now lives in the bottom nav) ---- */
-
-/* ---- Modal ---- */
+/* ---- Modal (bottom sheet) ---- */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -809,13 +686,12 @@ main {
 }
 
 .modal {
-  background: var(--card);
+  background: #FFFFFF;
   width: 100%;
   max-width: 560px;
-  border: var(--border);
-  border-bottom: none;
-  border-radius: var(--radius) var(--radius) 0 0;
-  padding: 16px 18px calc(18px + env(safe-area-inset-bottom));
+  border-radius: 16px 16px 0 0;
+  box-shadow: var(--shadow-soft);
+  padding: 18px 20px calc(20px + env(safe-area-inset-bottom));
   max-height: 90vh;
   overflow-y: auto;
   animation: slide-up 0.2s ease-out;
@@ -833,11 +709,17 @@ main {
   margin-bottom: 6px;
 }
 
+.modal-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
 label {
   display: block;
-  font-size: 0.82rem;
-  font-weight: var(--weight-bold);
-  margin: 12px 0 4px;
+  font-size: 0.8rem;
+  font-weight: var(--weight-medium);
+  margin: 14px 0 5px;
+  color: var(--text);
 }
 
 .optional {
@@ -849,13 +731,13 @@ input,
 select,
 textarea {
   width: 100%;
-  padding: 10px 12px;
-  font-size: 1rem;
+  padding: 10px 13px;
+  font-size: 0.95rem;
   font-family: inherit;
   font-weight: var(--weight-normal);
   border: var(--border);
   border-radius: var(--radius);
-  background: #fff;
+  background: #FFFFFF;
   color: var(--text);
 }
 
@@ -866,9 +748,8 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus {
-  outline: var(--border-width) solid var(--ink);
-  outline-offset: 0;
-  border-color: var(--ink);
+  outline: none;
+  border-color: var(--text);
 }
 
 .row-2 {
@@ -883,36 +764,44 @@ textarea:focus {
 .form-buttons {
   display: flex;
   gap: 10px;
-  margin-top: 16px;
+  margin-top: 18px;
 }
 
 .btn {
   padding: 11px 16px;
-  font-size: 1rem;
-  font-weight: var(--weight-bold);
-  border: var(--border);
+  font-size: 0.95rem;
+  font-weight: var(--weight-medium);
   border-radius: var(--radius);
   cursor: pointer;
   flex: 1;
-  font-family: inherit;
+  border: 1px solid transparent;
 }
 
 .btn.primary {
-  background: var(--accent);
-  color: var(--ink);
-  box-shadow: var(--shadow);
+  background: var(--text);
+  color: #FFFFFF;
+}
+
+.btn.primary:hover {
+  background: #000000;
 }
 
 .btn.secondary {
-  background: var(--card);
+  background: #FFFFFF;
   color: var(--text);
+  border-color: var(--line);
+}
+
+.btn.secondary:hover {
+  border-color: #D6D6D6;
+  background: #FAFAFA;
 }
 
 .btn.hidden {
   display: none !important;
 }
 
-/* ---- Calendar ---- */
+/* ---- Calendar: borderless grid of numbers ---- */
 .cal-header {
   display: flex;
   align-items: center;
@@ -922,121 +811,156 @@ textarea:focus {
 
 .cal-header h2 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: 1rem;
+  font-weight: var(--weight-bold);
 }
 
 .cal-header-right {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   align-items: center;
 }
 
+/* Thin chevrons + small "Today" text button, no boxes */
 .cal-nav {
-  background: var(--card);
-  border: var(--border);
-  border-radius: var(--radius);
-  font-size: 1.1rem;
-  font-weight: var(--weight-bold);
+  background: none;
+  border: none;
+  border-radius: 8px;
+  font-size: 1.3rem;
+  font-weight: var(--weight-normal);
   line-height: 1;
-  padding: 7px 13px;
+  padding: 4px 10px;
   cursor: pointer;
-  color: var(--text);
-  font-family: inherit;
+  color: var(--muted);
 }
 
 .cal-nav:hover {
-  background: var(--accent);
+  color: var(--text);
+  background: var(--chip-bg);
 }
 
 .cal-today {
-  background: var(--card);
-  border: var(--border);
-  border-radius: var(--radius);
-  font-size: 0.85rem;
-  font-weight: var(--weight-bold);
-  padding: 8px 12px;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: var(--weight-medium);
+  padding: 6px 10px;
   cursor: pointer;
-  color: var(--text);
-  font-family: inherit;
+  color: var(--muted);
 }
 
 .cal-today:hover {
-  background: var(--accent);
+  color: var(--text);
+  background: var(--chip-bg);
 }
 
-/* One 8-column grid: 24px week column + 7 day columns. The weekday header
-   row uses the same template: empty corner cell, then Mon..Sun. */
+/* One 8-column grid: narrow week column + 7 day columns */
 .cal-weekdays {
   display: grid;
   grid-template-columns: var(--cal-week-col) repeat(7, minmax(0, 1fr));
   text-align: center;
-  font-size: 0.72rem;
-  font-weight: var(--weight-bold);
+  font-size: 0.62rem;
+  font-weight: var(--weight-medium);
   color: var(--muted);
-  margin-bottom: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 6px;
 }
 
 /* Blank cell above the week-number column */
 .cal-weekday-blank {
-  height: 1px; /* keeps the row compact without a visible box */
+  height: 1px;
 }
 
 .cal-grid {
   display: grid;
   grid-template-columns: var(--cal-week-col) repeat(7, minmax(0, 1fr));
-  gap: 3px;
+  gap: 2px;
   align-items: stretch;
 }
 
-/* Narrow week-number cell on the left of each calendar week row */
+/* Narrow light-grey week-number cell on the left of each week row */
 .cal-week-num {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.62rem;
-  font-weight: var(--weight-bold);
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.3px;
+  font-size: 0.58rem;
+  font-weight: var(--weight-normal);
+  color: #BDBDBD;
+  letter-spacing: 0.2px;
 }
 
+/* Day cell: just the number, no box */
 .cal-day {
-  min-height: 52px;
-  background: var(--card);
-  border: var(--border);
-  border-radius: var(--radius);
-  padding: 3px 2px 2px;
-  font-size: 0.78rem;
+  min-height: 46px;
+  border-radius: 12px;
+  padding: 5px 2px 4px;
+  font-size: 0.82rem;
   text-align: center;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   align-items: center;
-  overflow: hidden;
+}
+
+.cal-day:hover {
+  background: #F7F7F7;
 }
 
 .cal-day.empty-day {
   background: transparent;
-  border-color: transparent;
   cursor: default;
 }
 
-.cal-day.selected {
-  background: var(--accent);
+.day-num {
+  font-weight: var(--weight-medium);
+  color: var(--text);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.cal-day .day-num {
-  font-weight: var(--weight-bold);
-}
-
-.cal-day.today {
-  background: var(--accent);
-}
-
+/* Today: number inside a yellow filled circle */
 .cal-day.today .day-num {
+  background: var(--accent);
   font-weight: var(--weight-bold);
-  color: #111111; /* bold black on the yellow today cell */
+}
+
+/* Selected day (its items shown below): thin quiet ring */
+.cal-day.selected .day-num {
+  box-shadow: 0 0 0 1.5px #C9C9C9;
+}
+
+.cal-day.has-items .day-num {
+  font-weight: var(--weight-bold);
+}
+
+.cal-day.has-done .day-num {
+  opacity: 0.4;
+}
+
+/* Today's number stays full strength even with done items on it */
+.cal-day.has-done.today .day-num {
+  opacity: 1;
+}
+
+/* Days with items: short subject-color line(s) under the number */
+.cal-marks {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  justify-content: center;
+}
+
+.cal-mark {
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
 }
 
 /* "Coming up" section under the calendar */
@@ -1044,211 +968,7 @@ textarea:focus {
   margin-top: 18px;
 }
 
-.cal-coming-up-title {
-  font-size: 0.8rem;
-  font-weight: var(--weight-bold);
-  text-transform: uppercase;
-  letter-spacing: 0.8px;
-  color: var(--muted);
-  margin: 0 0 8px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.cal-coming-up-title::after {
-  content: "";
-  flex: 1;
-  height: var(--border-width);
-  background: var(--ink);
-}
-
-.cal-day.selected.today {
-  outline: var(--border-width) solid var(--ink);
-  outline-offset: -4px;
-}
-
-/* Subject chips inside calendar cells */
-.cal-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  justify-content: center;
-  width: 100%;
-}
-
-.cal-chip {
-  font-size: 0.58rem;
-  font-weight: var(--weight-bold);
-  letter-spacing: 0.3px;
-  padding: 0 3px;
-  border-radius: 3px;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-
-.cal-chip.more {
-  background: var(--ink);
-  color: #FFFFFF;
-}
-
-.cal-day.has-done .day-num {
-  opacity: 0.45;
-}
-
-/* Today's number stays bold black even with done items on it */
-.cal-day.has-done.today .day-num {
-  opacity: 1;
-}
-
-.cal-day.has-items {
-  font-weight: var(--weight-bold);
-}
-
-/* Legend (subject colors) */
-.cal-legend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.76rem;
-  color: var(--muted);
-  margin: 12px 2px 0;
-}
-
-/* Subject chips in the "Subjects" row: filled with the subject color */
-.legend-item {
-  display: inline-flex;
-  align-items: center;
-  font-weight: var(--weight-bold);
-  font-size: 0.72rem;
-  letter-spacing: 0.3px;
-  padding: 2px 8px;
-  border-radius: var(--radius);
-  border: var(--border-width) solid var(--ink);
-  cursor: pointer;
-  position: relative;
-  white-space: nowrap;
-}
-
-/* Nothing due this month -> lighter, but still colored */
-.legend-item.inactive {
-  opacity: 0.55;
-}
-
-.legend-item:hover,
-.legend-item:focus-visible {
-  outline: var(--border-width) solid var(--ink);
-  outline-offset: 1px;
-}
-
-/* Rename row inside the legend palette */
-.legend-rename {
-  display: flex;
-  gap: 6px;
-  margin-top: 2px;
-}
-
-.legend-rename .ai-input {
-  flex: 1;
-  min-width: 0;
-  padding: 6px 8px;
-  font-size: 0.8rem;
-}
-
-.legend-rename .btn.secondary {
-  flex: 0 0 auto;
-  padding: 7px 10px;
-  font-size: 0.75rem;
-}
-
-/* Color palette popover under a tapped legend subject */
-.legend-palette {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 30;
-  background: var(--card);
-  border: var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 8px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 208px;
-}
-
-.legend-palette-title {
-  font-size: 0.72rem;
-  font-weight: var(--weight-bold);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--muted);
-}
-
-.legend-palette-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.legend-palette-swatch {
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius);
-  border: var(--border-width) solid var(--ink);
-  cursor: pointer;
-  padding: 0;
-  flex-shrink: 0;
-}
-
-.legend-palette-swatch:hover {
-  transform: translate(-1px, -1px);
-  box-shadow: 2px 2px 0 var(--ink);
-}
-
-.legend-palette-swatch.current {
-  outline: var(--border-width) solid var(--ink);
-  outline-offset: 2px;
-}
-
-/* Duplicate badge in the AI preview */
-.ai-dup-badge {
-  font-size: 0.62rem;
-  font-weight: var(--weight-bold);
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  background: var(--done-bg);
-  color: var(--muted);
-  border: 1px solid var(--muted);
-  border-radius: var(--radius);
-  padding: 1px 6px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.ai-preview-item.ai-preview-dup .ai-preview-head-text {
-  color: var(--muted);
-}
-
-/* Past-due badge in the AI preview (red, like overdue cards) */
-.ai-past-badge {
-  font-size: 0.62rem;
-  font-weight: var(--weight-bold);
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  background: var(--danger);
-  color: #FFFFFF;
-  border: 1px solid var(--danger);
-  border-radius: var(--radius);
-  padding: 1px 6px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
 /* Selected day panel */
-/* Calendar tab shares the List tab's centered column */
 #view-calendar {
   max-width: 560px;
   margin: 0 auto;
@@ -1268,23 +988,24 @@ textarea:focus {
 
 .cal-day-head h2 {
   margin: 0;
+  font-size: 0.95rem;
 }
 
 .cal-back-btn {
-  background: var(--card);
-  border: var(--border);
-  border-radius: var(--radius);
+  background: none;
+  border: none;
+  border-radius: 8px;
   font-size: 0.75rem;
-  font-weight: var(--weight-bold);
-  padding: 6px 10px;
+  font-weight: var(--weight-medium);
+  padding: 6px 8px;
   cursor: pointer;
-  color: var(--text);
-  font-family: inherit;
+  color: var(--muted);
   flex-shrink: 0;
 }
 
 .cal-back-btn:hover {
-  background: var(--accent);
+  color: var(--text);
+  background: var(--chip-bg);
 }
 
 #cal-day-list {
@@ -1293,25 +1014,150 @@ textarea:focus {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
-/* ---- FAB menu (Type it myself / Paste a message) ---- */
-/* Opens above the + in the bottom nav bar */
+/* ---- Settings popup: subjects (colors + renaming) ---- */
+.sem-subjects {
+  margin-top: 22px;
+}
+
+.sem-subjects-title {
+  font-size: 0.68rem;
+  font-weight: var(--weight-medium);
+  text-transform: uppercase;
+  letter-spacing: 1.4px;
+  color: var(--muted);
+  margin: 0 0 2px;
+}
+
+.sem-subjects-sub {
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin: 0 0 10px;
+}
+
+.sem-subjects-empty {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin: 4px 0 0;
+}
+
+.sem-subjects-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* One subject row: color dot + code; tapping opens the palette */
+.subject-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: var(--border);
+  border-radius: 12px;
+  background: #FFFFFF;
+  cursor: pointer;
+  position: relative;
+}
+
+.subject-row:hover {
+  border-color: #DEDEDE;
+  background: #FCFCFC;
+}
+
+.subject-row .subject-dot {
+  width: 10px;
+  height: 10px;
+}
+
+.subject-row-label {
+  font-size: 0.85rem;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+/* Color palette popover under a tapped subject row */
+.legend-palette {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  background: #FFFFFF;
+  border: var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-soft);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 216px;
+}
+
+.legend-palette-title {
+  font-size: 0.65rem;
+  font-weight: var(--weight-medium);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--muted);
+}
+
+.legend-palette-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.legend-palette-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.legend-palette-swatch.current {
+  box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px var(--text);
+}
+
+/* Rename row inside the palette */
+.legend-rename {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.legend-rename .ai-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  font-size: 0.8rem;
+}
+
+.legend-rename .btn.secondary {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  font-size: 0.75rem;
+}
+
+/* ---- FAB menu (Type it myself / Add with AI) ---- */
 .fab-menu {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(96px + env(safe-area-inset-bottom));
+  bottom: calc(84px + env(safe-area-inset-bottom));
   z-index: 70;
   display: flex;
   flex-direction: column;
-  background: var(--card);
+  background: #FFFFFF;
   border: var(--border);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-soft);
   overflow: hidden;
-  min-width: 190px;
+  min-width: 200px;
 }
 
 .fab-menu-option {
@@ -1319,31 +1165,31 @@ textarea:focus {
   align-items: center;
   gap: 10px;
   padding: 12px 16px;
-  min-width: 190px;
+  min-width: 200px;
   border: none;
   background: none;
-  font-family: inherit;
-  font-size: 1rem;
-  font-weight: var(--weight-bold);
+  font-size: 0.9rem;
+  font-weight: var(--weight-medium);
   color: var(--text);
   cursor: pointer;
   text-align: left;
 }
 
 .fab-menu-option + .fab-menu-option {
-  border-top: var(--border);
+  border-top: 1px solid var(--line);
 }
 
 .fab-menu-option:hover {
-  background: var(--accent);
+  background: var(--chip-bg);
 }
 
 .fab-menu-icon {
   font-size: 0.9rem;
+  color: var(--muted);
 }
 
 /* ---- AI paste popup ---- */
-/* Upload PDF row under the textarea */
+/* Upload file row under the textarea */
 .ai-pdf-row {
   display: flex;
   align-items: center;
@@ -1366,9 +1212,9 @@ textarea:focus {
   min-width: 0;
 }
 
-/* Drag any file over the AI popup -> yellow drop zone */
+/* Drag any file over the AI popup -> drop zone */
 .modal-overlay.ai-drop-hover .modal {
-  outline: var(--border-width) solid var(--accent);
+  outline: 2px solid var(--text);
   outline-offset: -6px;
 }
 
@@ -1381,31 +1227,30 @@ textarea:focus {
   justify-content: center;
   background: var(--overlay);
   color: #FFFFFF;
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-medium);
   font-size: 1.1rem;
-  border-radius: var(--radius);
+  border-radius: 16px 16px 0 0;
   z-index: 1;
   pointer-events: none;
 }
 
-/* Chosen/pasted file preview: image thumbnail or file name + remove button */
+/* Chosen/pasted file preview: image thumbnail or file name + remove */
 .ai-file-preview {
   display: flex;
   align-items: center;
   gap: 10px;
   margin-top: 10px;
   padding: 8px 10px;
-  background: var(--done-bg);
-  border: 1px solid var(--ink);
-  border-radius: var(--radius);
+  background: #F7F7F7;
+  border: var(--border);
+  border-radius: 12px;
 }
 
 .ai-file-preview-img {
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   object-fit: cover;
-  border: 1px solid var(--ink);
-  border-radius: var(--radius);
+  border-radius: 8px;
   flex-shrink: 0;
 }
 
@@ -1413,7 +1258,6 @@ textarea:focus {
   flex: 1;
   min-width: 0;
   font-size: 0.78rem;
-  font-weight: var(--weight-bold);
   color: var(--muted);
   word-break: break-all;
 }
@@ -1428,11 +1272,11 @@ textarea:focus {
 
 /* AI-read semester result: the 3 dates shown before saving */
 .sem-result-box {
-  border: 1px dashed var(--ink);
+  border: var(--border);
   border-radius: var(--radius);
-  padding: 10px 12px;
+  padding: 12px 14px;
   margin-bottom: 6px;
-  background: var(--card);
+  background: #FFFFFF;
   font-size: 0.85rem;
 }
 
@@ -1444,18 +1288,18 @@ textarea:focus {
 }
 
 .sem-result-row + .sem-result-row {
-  border-top: 1px solid var(--done-bg);
+  border-top: 1px solid #F4F4F4;
 }
 
 .sem-result-label {
   color: var(--muted);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-normal);
   font-size: 0.78rem;
   white-space: nowrap;
 }
 
 .sem-result-value {
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-medium);
   text-align: right;
   word-break: break-all;
 }
@@ -1465,8 +1309,8 @@ textarea:focus {
   margin: -4px 0 12px;
   font-size: 0.78rem;
   color: var(--muted);
-  background: var(--done-bg);
-  border-radius: var(--radius);
+  background: #F7F7F7;
+  border-radius: 10px;
   padding: 6px 10px;
 }
 
@@ -1476,15 +1320,15 @@ textarea:focus {
   justify-content: center;
   gap: 10px;
   padding: 36px 0;
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-medium);
 }
 
 .ai-spinner {
   width: 18px;
   height: 18px;
-  border: var(--border-width) solid var(--ink);
-  border-top-color: transparent;
-  border-radius: var(--radius-round);
+  border: 2px solid var(--line);
+  border-top-color: var(--muted);
+  border-radius: 50%;
   animation: ai-spin 0.8s linear infinite;
 }
 
@@ -1509,17 +1353,15 @@ textarea:focus {
 
 /* One editable deadline found by the AI */
 .ai-preview-item {
-  background: var(--card);
+  background: #FFFFFF;
   border: var(--border);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 10px 12px;
+  padding: 12px 14px;
 }
 
 .ai-preview-item:has(.ai-check:not(:checked)) {
-  background: var(--done-bg);
-  box-shadow: var(--shadow-none);
-  opacity: 0.7;
+  background: #FAFAFA;
+  opacity: 0.6;
 }
 
 .ai-preview-head {
@@ -1527,8 +1369,8 @@ textarea:focus {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  font-weight: var(--weight-bold);
-  font-size: 1rem;
+  font-weight: var(--weight-medium);
+  font-size: 0.9rem;
   margin-bottom: 8px;
 }
 
@@ -1538,13 +1380,50 @@ textarea:focus {
   word-wrap: break-word;
 }
 
+/* Subject color dot in the AI preview head */
+.subject-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
 .ai-check {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   flex-shrink: 0;
   margin: 0;
-  accent-color: var(--ink);
+  accent-color: var(--text);
   cursor: pointer;
+}
+
+/* Duplicate badge in the AI preview */
+.ai-dup-badge {
+  font-size: 0.6rem;
+  font-weight: var(--weight-medium);
+  background: var(--chip-bg);
+  color: var(--chip-text);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Past-due badge in the AI preview */
+.ai-past-badge {
+  font-size: 0.6rem;
+  font-weight: var(--weight-medium);
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ai-preview-item.ai-preview-dup .ai-preview-head-text {
+  color: var(--muted);
 }
 
 .ai-fields {
@@ -1565,19 +1444,19 @@ textarea:focus {
 
 .ai-input {
   width: 100%;
-  padding: 8px 10px;
-  font-size: 0.9rem;
+  padding: 8px 11px;
+  font-size: 0.85rem;
   font-family: inherit;
   font-weight: var(--weight-normal);
-  border: 1px solid var(--ink);
-  border-radius: var(--radius);
-  background: #fff;
+  border: var(--border);
+  border-radius: 10px;
+  background: #FFFFFF;
   color: var(--text);
 }
 
 .ai-input:focus {
-  outline: var(--border-width) solid var(--ink);
-  outline-offset: 0;
+  outline: none;
+  border-color: var(--text);
 }
 
 textarea.ai-input {

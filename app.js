@@ -66,7 +66,6 @@ const aiFileRemove = document.getElementById("ai-file-remove");
 
 const calGrid = document.getElementById("cal-grid");
 const calMonthLabel = document.getElementById("cal-month-label");
-const calLegend = document.getElementById("cal-legend");
 const calDayPanel = document.getElementById("cal-day-panel");
 const calDayTitle = document.getElementById("cal-day-title");
 const calBackBtn = document.getElementById("cal-back-btn");
@@ -709,64 +708,91 @@ function createIconSvg(name) {
 }
 
 // ---------- Compact card ----------
+// Collapsed: ONE compact row — round check circle | subject dot + code + type,
+// bold one-line title below it | days-left number with a small label.
+// Tapping the card expands due date/time, full notes and Remind / Edit / Delete.
 function createCard(item) {
   const li = document.createElement("li");
   li.className = "item";
 
-  const level = urgency(item);
-  if (level !== "done") li.classList.add(`urgency-${level}`);
+  // Overdue -> red number; due in 3 days or less -> yellow label
+  const dueMs = getDue(item) - Date.now();
+  if (!item.done && dueMs < 0) li.classList.add("due-red");
+  else if (!item.done && dueMs <= 3 * 24 * 60 * 60 * 1000) li.classList.add("due-soon");
 
+  // Left: empty round check circle (light grey border)
+  const checkBtn = document.createElement("button");
+  checkBtn.className = "check-btn" + (item.done ? " checked" : "");
+  checkBtn.textContent = "✓";
+  checkBtn.title = item.done ? "Mark as not done" : "Mark as done";
+  checkBtn.setAttribute("aria-label", `Mark "${item.title}" as ${item.done ? "not done" : "done"}`);
+  checkBtn.addEventListener("click", () => toggleDone(item.id));
+
+  // Middle: small grey meta line, bold one-line title, hidden details
   const body = document.createElement("div");
   body.className = "item-body";
 
-  // Top row: subject square + code, then type
-  const top = document.createElement("div");
-  top.className = "item-top";
-  const subject = document.createElement("span");
-  const color = subjectColor(item.subject);
-  subject.className = "subject-tag";
-  const swatch = document.createElement("span");
-  swatch.className = "subject-swatch";
-  swatch.style.background = color;
-  subject.append(swatch, document.createTextNode(subjectLabel(item.subject)));
-  top.append(subject);
-  if (item.type) {
-    const badge = document.createElement("span");
-    badge.className = "type-tag";
-    badge.textContent = item.type;
-    top.append(badge);
-  }
+  const meta = document.createElement("div");
+  meta.className = "item-meta";
+  const dot = document.createElement("span");
+  dot.className = "subject-dot";
+  dot.style.background = subjectColor(item.subject);
+  meta.append(dot, document.createTextNode(` ${subjectLabel(item.subject)}`));
+  if (item.type) meta.append(document.createTextNode(` · ${item.type}`));
 
   const titleEl = document.createElement("div");
   titleEl.className = "item-title";
   titleEl.textContent = item.title;
 
+  const details = document.createElement("div");
+  details.className = "item-details";
   const dateEl = document.createElement("div");
   dateEl.className = "item-date";
   dateEl.textContent = formatDue(item);
-
-  body.append(top, titleEl, dateEl);
+  details.append(dateEl);
   if (item.notes) {
     const notesEl = document.createElement("div");
     notesEl.className = "notes";
     notesEl.textContent = item.notes;
-    body.append(notesEl);
+    details.append(notesEl);
   }
 
-  // One small square per day left (max 14), filled with the urgency color
-  if (!item.done) {
-    const strip = document.createElement("div");
-    strip.className = "day-squares";
-    const squares = Math.min(Math.max(daysLeft(item), 1), 14);
-    for (let i = 0; i < squares; i++) {
-      const sq = document.createElement("span");
-      sq.className = `sq sq-${level}`;
-      strip.append(sq);
-    }
-    body.append(strip);
-  }
+  // Small text buttons: Remind (popover), Edit, Delete (red)
+  const actionsRow = document.createElement("div");
+  actionsRow.className = "item-actions-row";
 
-  // Right side: big countdown number + label, or "Done"
+  const remindBtn = document.createElement("button");
+  remindBtn.type = "button";
+  remindBtn.className = "text-btn";
+  remindBtn.textContent = "Remind";
+  remindBtn.title = "Reminders";
+  remindBtn.setAttribute("aria-label", `Reminders for "${item.title}"`);
+  remindBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openRemindMenu(remindBtn, item);
+  });
+
+  const editBtn = document.createElement("button");
+  editBtn.type = "button";
+  editBtn.className = "text-btn";
+  editBtn.textContent = "Edit";
+  editBtn.setAttribute("aria-label", `Edit "${item.title}"`);
+  editBtn.addEventListener("click", () => startEdit(item.id));
+
+  const deleteBtn = document.createElement("button");
+  deleteBtn.type = "button";
+  deleteBtn.className = "text-btn danger";
+  deleteBtn.textContent = "Delete";
+  deleteBtn.setAttribute("aria-label", `Delete "${item.title}"`);
+  deleteBtn.addEventListener("click", () => {
+    if (confirm(`Delete "${item.title}"?`)) deleteItem(item.id);
+  });
+
+  actionsRow.append(remindBtn, editBtn, deleteBtn);
+  details.append(actionsRow);
+  body.append(meta, titleEl, details);
+
+  // Right: days left — bold number, small label under it
   const due = document.createElement("div");
   due.className = "due-block";
   if (item.done) {
@@ -780,62 +806,37 @@ function createCard(item) {
     const label = document.createElement("span");
     label.className = "due-label";
     const ms = getDue(item) - Date.now();
-    if (ms < 24 * 60 * 60 * 1000) {
-      // Under 24h: e.g. "4h" / "10m"; overdue shows only the red badge
+    if (ms < 0) {
+      // Overdue: "31d / late" in red
+      const days = Math.floor(-ms / (24 * 60 * 60 * 1000));
+      big.textContent = days >= 1 ? `${days}d` : "late";
+      label.textContent = days >= 1 ? "late" : "";
+      if (days < 1) big.textContent = "late";
+    } else if (ms < 60 * 60 * 1000) {
       const mins = Math.floor(ms / 60000);
-      if (ms < 0) {
-        big.textContent = "";
-        label.textContent = countdown(item);
-      } else if (mins < 60) {
-        big.textContent = `${mins}`;
-        label.textContent = "min left";
-      } else {
-        big.textContent = `${Math.floor(mins / 60)}`;
-        label.textContent = "h left";
-      }
+      big.textContent = `${mins}`;
+      label.textContent = "min";
+    } else if (ms < 24 * 60 * 60 * 1000) {
+      const hours = Math.floor(ms / (60 * 60 * 1000));
+      big.textContent = `${hours}`;
+      label.textContent = "h";
     } else {
       big.textContent = `${daysLeft(item)}`;
-      label.textContent = daysLeft(item) === 1 ? "day left" : "days left";
+      label.textContent = "days";
     }
     due.append(big, label);
   }
 
-  const actions = document.createElement("div");
-  actions.className = "item-actions";
+  li.append(checkBtn, body, due);
 
-  const checkBtn = document.createElement("button");
-  checkBtn.className = "check-btn" + (item.done ? " checked" : "");
-  checkBtn.textContent = "✓";
-  checkBtn.title = item.done ? "Mark as not done" : "Mark as done";
-  checkBtn.setAttribute("aria-label", `Mark "${item.title}" as ${item.done ? "not done" : "done"}`);
-  checkBtn.addEventListener("click", () => toggleDone(item.id));
-
-  const editBtn = createIcon("pencil", "Edit", `Edit "${item.title}"`, () => startEdit(item.id));
-  const deleteBtn = createIcon("trash", "Delete", `Delete "${item.title}"`, () => {
-    if (confirm(`Delete "${item.title}"?`)) deleteItem(item.id);
-  });
-
-  // "⋯": reminders menu (Google Calendar, phone .ics, WhatsApp group message)
-  const bellBtn = createIcon("bell", "Reminders", `Reminders for "${item.title}"`, (e) => {
-    e.stopPropagation();
-    openRemindMenu(li, item);
-  });
-
-  actions.append(checkBtn, editBtn, deleteBtn, bellBtn);
-  li.append(body, due, actions);
-
-  // Tap the card body -> expand full title/notes + tint calendar days
-  const tap = (e) => {
+  // Tap the card -> expand (only one card open at a time); tap again to
+  // collapse. Buttons inside stop their own propagation.
+  li.addEventListener("click", (e) => {
     if (e.target.closest("button")) return;
-    // Desktop hover already expands, so tapping is a phone thing: toggle
-    if (window.matchMedia("(hover: none)").matches) {
-      const wasExpanded = li.classList.contains("expanded");
-      document.querySelectorAll(".item.expanded").forEach((el) => el.classList.remove("expanded"));
-      if (!wasExpanded) li.classList.add("expanded");
-    }
-    highlightItem(item.id);
-  };
-  li.addEventListener("click", tap);
+    const wasExpanded = li.classList.contains("expanded");
+    document.querySelectorAll(".item.expanded").forEach((el) => el.classList.remove("expanded"));
+    if (!wasExpanded) li.classList.add("expanded");
+  });
 
   return li;
 }
@@ -880,12 +881,11 @@ function remindMenuOption(iconName, label, description, onClick) {
   return btn;
 }
 
-function openRemindMenu(card, item) {
-  const wasOpen = remindMenuEl && remindMenuEl.parentElement === card;
+function openRemindMenu(anchorBtn, item) {
+  const wasOpen = remindMenuEl && remindMenuEl.parentElement === anchorBtn;
   closeRemindMenu();
-  if (wasOpen) return; // tapping the bell again just closes it
+  if (wasOpen) return; // tapping "Remind" again just closes it
 
-  const dotsBtn = card.querySelector(".item-actions .icon-btn:last-child");
   const menu = document.createElement("div");
   menu.className = "remind-menu";
   menu.setAttribute("role", "menu");
@@ -902,7 +902,7 @@ function openRemindMenu(card, item) {
     )
   );
 
-  dotsBtn.append(menu);
+  anchorBtn.append(menu);
   remindMenuEl = menu;
   pushLayer("remind-menu");
 }
@@ -940,20 +940,20 @@ function todayStr() {
 function renderHeader() {
   const now = new Date();
 
-  // Left side: "03" big number + "THURSDAY" / "DEC · WEEK 8"
-  bigDayEl.textContent = String(now.getDate()).padStart(2, "0");
-  dayNameEl.textContent = now.toLocaleDateString(undefined, { weekday: "long" });
+  // Row 2: "Fri, 4 Dec · Week 8" (the week on a light yellow pill)
+  dayNameEl.textContent = now.toLocaleDateString(undefined, { weekday: "short" });
+  bigDayEl.textContent = now.getDate();
   monthNameEl.textContent = now.toLocaleDateString(undefined, { month: "short" });
 
   const week = semesterWeekOn(todayStr());
   if (week) {
-    headerWeekEl.textContent = week.isBreak ? "BREAK" : `WEEK ${week.week}`;
+    headerWeekEl.textContent = week.isBreak ? "Mid-sem break" : `Week ${week.week}`;
     headerWeekEl.classList.remove("hidden");
   } else {
     headerWeekEl.classList.add("hidden");
   }
 
-  // Right side: due-this-week chip, then overdue / all-caught-up chip
+  // Row 3: due-this-week chip, then overdue / all-caught-up chip
   const endOf7Days = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7, 23, 59, 59, 999);
 
   // "Due soon": due within the next 7 days, overdue-not-done items included
@@ -2111,10 +2111,12 @@ function renderCalendar() {
     const cell = document.createElement("div");
     cell.className = "cal-day";
 
+    // Highlighted card -> soft tint from today to its due date
     if (highlighted && key >= today && key <= highlighted.date) {
       cell.style.background = subjectColor(highlighted.subject) + TINT_ALPHA;
     }
 
+    // Just the number, no box; today gets a yellow filled circle
     const num = document.createElement("div");
     num.className = "day-num";
     num.textContent = d;
@@ -2124,27 +2126,18 @@ function renderCalendar() {
     const doneItems = items.filter((i) => dayKey(i.date) === key && i.done);
     if (openItems.length > 0) {
       cell.classList.add("has-items");
-      const chips = document.createElement("div");
-      chips.className = "cal-chips";
-      const shown = openItems.slice(0, 2);
-      shown.forEach((i) => {
-        const chip = document.createElement("span");
-        chip.className = "cal-chip";
-        const c = subjectColor(i.subject);
-        chip.style.background = c;
-        chip.style.color = readableTextOn(c);
-        // Color identifies the subject -> show a short item title instead
-        chip.textContent = calChipLabel(i);
-        chip.title = `${subjectLabel(i.subject)} · ${i.title}`;
-        chips.append(chip);
+      // Short colored line(s) under the number, one per subject (max 3)
+      const marks = document.createElement("div");
+      marks.className = "cal-marks";
+      const colors = [...new Set(openItems.map((i) => subjectColor(i.subject)))].slice(0, 3);
+      colors.forEach((c) => {
+        const mark = document.createElement("span");
+        mark.className = "cal-mark";
+        mark.style.background = c;
+        marks.append(mark);
       });
-      if (openItems.length > 2) {
-        const more = document.createElement("span");
-        more.className = "cal-chip more";
-        more.textContent = `+${openItems.length - 2}`;
-        chips.append(more);
-      }
-      cell.append(chips);
+      marks.title = openItems.map((i) => `${subjectLabel(i.subject)} · ${i.title}`).join("\n");
+      cell.append(marks);
     } else if (doneItems.length > 0) {
       cell.classList.add("has-done");
     }
@@ -2180,7 +2173,7 @@ function renderCalendar() {
     calGrid.append(cell);
   }
 
-  renderLegend();
+  renderSubjects(); // subjects list lives in the settings popup now
   renderComingUp();
 }
 
@@ -2195,49 +2188,51 @@ function renderComingUp() {
   upcoming.forEach((item) => calComingUpList.append(createCard(item)));
 }
 
-function renderLegend() {
-  calLegend.innerHTML = "";
+// ---------- Settings popup: subjects (colors + renaming) ----------
+// Moved from the calendar page. One quiet row per subject; tapping it opens
+// the color palette + rename form.
+const semSubjectsList = document.getElementById("sem-subjects-list");
+const semSubjectsEmpty = document.getElementById("sem-subjects-empty");
+
+function renderSubjects() {
+  if (!semSubjectsList) return;
+  semSubjectsList.innerHTML = "";
   closeLegendPalette(); // the old palette's subject may have been renamed/removed
   const subjects = [...new Set(items.map((i) => normalizeSubject(i.subject)))];
-  if (subjects.length === 0) return;
-  calLegend.append(document.createTextNode("Subjects: "));
-
-  // A subject with nothing due in the displayed month renders slightly lighter
-  const monthPrefix = `${calYear}-${String(calMonth + 1).padStart(2, "0")}`;
+  semSubjectsEmpty.classList.toggle("hidden", subjects.length > 0);
 
   subjects.forEach((s) => {
-    const chip = document.createElement("span");
-    chip.className = "legend-item";
-    const color = subjectColor(s);
-    chip.style.background = color;
-    chip.style.color = readableTextOn(color);
-    if (!items.some((i) => normalizeSubject(i.subject) === s && (i.date || "").startsWith(monthPrefix))) {
-      chip.classList.add("inactive");
-    }
-    chip.textContent = subjectLabel(s);
-    // Tapping a subject opens a small palette to change its color / rename
-    chip.setAttribute("role", "button");
-    chip.tabIndex = 0;
-    chip.setAttribute("aria-label", `Change color or rename ${subjectLabel(s)}`);
+    const row = document.createElement("div");
+    row.className = "subject-row";
+    row.tabIndex = 0;
+    row.setAttribute("role", "button");
+    row.setAttribute("aria-label", `Change color or rename ${subjectLabel(s)}`);
+    const dot = document.createElement("span");
+    dot.className = "subject-dot";
+    dot.style.background = subjectColor(s);
+    const label = document.createElement("span");
+    label.className = "subject-row-label";
+    label.textContent = subjectLabel(s);
+    row.append(dot, label);
     const open = (e) => {
       // Events from inside the open palette (rename form, Enter key) must not
       // bubble up here and re-open the palette, or the form detaches before
       // its submit runs.
       if (e && e.target && e.target.closest && e.target.closest(".legend-palette")) return;
-      openLegendPalette(chip, s);
+      openLegendPalette(row, s);
     };
-    chip.addEventListener("click", open);
-    chip.addEventListener("keydown", (e) => {
+    row.addEventListener("click", open);
+    row.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" && e.key !== " ") return;
       if (e.target.closest && e.target.closest(".legend-palette")) return;
       e.preventDefault();
       open(e);
     });
-    calLegend.append(chip);
+    semSubjectsList.append(row);
   });
 }
 
-// Small popover under a legend subject: 10 palette colors + rename
+// Small popover under a subject row in the settings popup: colors + rename
 let legendPaletteEl = null;
 
 function openLegendPalette(anchor, subject) {
