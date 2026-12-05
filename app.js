@@ -3,7 +3,7 @@ const UI_STATE_KEY = "assignmentTrackerUiState"; // last tab + calendar position
 
 // Google Apps Script web app (apps-script/Code.gs) that asks the ILMU API to
 // find deadlines in a pasted message. Deploy it, then paste its /exec URL here.
-const AI_URL = "http://127.0.0.1:8643/"; // GUI-TEST MOCK — revert to Apps Script URL
+const AI_URL = "https://script.google.com/macros/s/AKfycbxPL0NPdYWzmpLRPm6Ytn2onSxQhqsJZsf_TESBqqN0mdlDU1zwMD81mHFLeB9pS8Vylg/exec";
 
 // ---------- DOM ----------
 const bigDayEl = document.getElementById("big-day");
