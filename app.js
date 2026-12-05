@@ -3,7 +3,7 @@ const UI_STATE_KEY = "assignmentTrackerUiState"; // last tab + calendar position
 
 // Google Apps Script web app (apps-script/Code.gs) that asks the ILMU API to
 // find deadlines in a pasted message. Deploy it, then paste its /exec URL here.
-const AI_URL = "https://script.google.com/macros/s/AKfycbxPL0NPdYWzmpLRPm6Ytn2onSxQhqsJZsf_TESBqqN0mdlDU1zwMD81mHFLeB9pS8Vylg/exec";
+const AI_URL = "http://127.0.0.1:8643/"; // GUI-TEST MOCK — revert to Apps Script URL
 
 // ---------- DOM ----------
 const bigDayEl = document.getElementById("big-day");
@@ -67,6 +67,28 @@ const aiFilePreview = document.getElementById("ai-file-preview");
 const aiFilePreviewImg = document.getElementById("ai-file-preview-img");
 const aiFilePreviewText = document.getElementById("ai-file-preview-text");
 const aiFileRemove = document.getElementById("ai-file-remove");
+
+// "Help me start" popup elements
+const planModalOverlay = document.getElementById("plan-modal-overlay");
+const planModalClose = document.getElementById("plan-modal-close");
+const planStepAsk = document.getElementById("plan-step-ask");
+const planStepLoading = document.getElementById("plan-step-loading");
+const planStepResult = document.getElementById("plan-step-result");
+const planAskMsg = document.getElementById("plan-ask-msg");
+const planChoiceIndividual = document.getElementById("plan-choice-individual");
+const planChoiceGroup = document.getElementById("plan-choice-group");
+const planMembersRow = document.getElementById("plan-members-row");
+const planMembersChips = document.getElementById("plan-members-chips");
+const planLoadingText = document.getElementById("plan-loading-text");
+const planErrorMsg = document.getElementById("plan-error-msg");
+const planResultContent = document.getElementById("plan-result-content");
+const planIntro = document.getElementById("plan-intro");
+const planOutlineEl = document.getElementById("plan-outline");
+const planStepsEl = document.getElementById("plan-steps");
+const planSplitSection = document.getElementById("plan-split-section");
+const planSplitEl = document.getElementById("plan-split");
+const planCopyBtn = document.getElementById("plan-copy-btn");
+const planSaveBtn = document.getElementById("plan-save-btn");
 
 const calGrid = document.getElementById("cal-grid");
 const calMonthLabel = document.getElementById("cal-month-label");
@@ -790,6 +812,27 @@ function createCard(item) {
   whenEl.className = "item-when";
   whenEl.textContent = formatDue(item);
 
+  // "2/5 steps" + thin progress bar, once steps are saved on the item
+  const steps = Array.isArray(item.steps) ? item.steps : [];
+  if (steps.length > 0) {
+    const doneCount = steps.filter((s) => s.done).length;
+    const stepsEl = document.createElement("div");
+    stepsEl.className = "item-steps";
+    const stepsLabel = document.createElement("span");
+    stepsLabel.className = "item-steps-label";
+    stepsLabel.textContent = `${doneCount}/${steps.length} steps`;
+    const bar = document.createElement("span");
+    bar.className = "item-steps-bar";
+    const fill = document.createElement("span");
+    fill.className = "item-steps-fill";
+    fill.style.width = `${Math.round((doneCount / steps.length) * 100)}%`;
+    bar.append(fill);
+    stepsEl.append(stepsLabel, bar);
+    body.append(meta, titleEl, whenEl, stepsEl);
+  } else {
+    body.append(meta, titleEl, whenEl);
+  }
+
   const details = document.createElement("div");
   details.className = "item-details";
   const dateEl = document.createElement("div");
@@ -814,6 +857,24 @@ function createCard(item) {
       fromEl.textContent = `From: ${item.source_file || "pasted message"}`;
       details.append(fromEl);
     }
+  }
+
+  // Saved steps checklist (added by "Help me start")
+  if (Array.isArray(item.steps) && item.steps.length > 0) {
+    details.append(createCardSteps(item));
+  } else if (!item.done) {
+    // No steps yet -> offer to plan them
+    const helpBtn = document.createElement("button");
+    helpBtn.type = "button";
+    helpBtn.className = "plan-help-btn";
+    helpBtn.textContent = "✨ Help me start";
+    helpBtn.title = "AI writes an outline, steps and a task split for this assignment";
+    helpBtn.setAttribute("aria-label", `Help me start "${item.title}"`);
+    helpBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openPlanModal(item);
+    });
+    details.append(helpBtn);
   }
 
   // Small text buttons: Remind (popover), Edit, Delete (red)
@@ -849,7 +910,9 @@ function createCard(item) {
 
   actionsRow.append(remindBtn, editBtn, deleteBtn);
   details.append(actionsRow);
-  body.append(meta, titleEl, whenEl, details);
+
+  // Steps/progress come first in the body, then the expandable details
+  body.append(details);
 
   // Right: days left — bold number, small label under it
   const due = document.createElement("div");
@@ -1138,6 +1201,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (!modalOverlay.classList.contains("hidden")) closeModal();
   if (!aiModalOverlay.classList.contains("hidden")) closeAiModal();
+  if (!planModalOverlay.classList.contains("hidden")) closePlanModal();
   if (!semesterModalOverlay.classList.contains("hidden")) closeSemesterModal();
   closeFabMenu();
 });
@@ -2337,6 +2401,369 @@ aiAddBtn.addEventListener("click", () => {
   }
 });
 
+// ---------- "Help me start" (AI plan: outline, steps, task split) ----------
+// The expanded card's "✨ Help me start" button asks "Group or individual?",
+// then "How many members?" (2-8) for groups, sends mode "plan" to the AI and
+// shows the outline + steps + who-does-what. "Save steps" stores the steps on
+// the item as a checklist; each step also shows on the calendar on its date.
+const PLAN_MEMBERS_MIN = 2;
+const PLAN_MEMBERS_MAX = 8;
+
+let planItem = null; // the item being planned (set when the popup opens)
+let currentPlan = null; // { plan: {outline, steps, split}, groupSize }
+
+function openPlanModal(item) {
+  planItem = item;
+  currentPlan = null;
+  planModalOverlay.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+  planAskMsg.textContent = "Group or individual?";
+  planAskMsg.classList.remove("plan-ask-error");
+  planMembersRow.classList.add("hidden");
+  renderPlanMembersChips();
+  showPlanStep("ask");
+  pushLayer("plan");
+}
+
+function closePlanModal() {
+  if (!planModalOverlay.classList.contains("hidden")) popTo("plan");
+  planModalOverlay.classList.add("hidden");
+  document.body.style.overflow = "";
+  planItem = null;
+}
+
+function showPlanStep(step) {
+  planStepAsk.classList.toggle("hidden", step !== "ask");
+  planStepLoading.classList.toggle("hidden", step !== "loading");
+  planStepResult.classList.toggle("hidden", step !== "result");
+}
+
+// "2 3 4 5 6 7 8" chips; picking one starts the plan request
+function renderPlanMembersChips() {
+  planMembersChips.innerHTML = "";
+  for (let n = PLAN_MEMBERS_MIN; n <= PLAN_MEMBERS_MAX; n++) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "plan-member-chip";
+    chip.textContent = n;
+    chip.setAttribute("aria-label", `${n} members`);
+    chip.addEventListener("click", () => requestPlan(planItem, n));
+    planMembersChips.append(chip);
+  }
+}
+
+planChoiceIndividual.addEventListener("click", () => requestPlan(planItem, 1));
+planChoiceGroup.addEventListener("click", () => {
+  planMembersRow.classList.remove("hidden");
+});
+
+planModalClose.addEventListener("click", closePlanModal);
+planModalOverlay.addEventListener("click", (e) => {
+  if (e.target === planModalOverlay) closePlanModal();
+});
+
+// The AI must spread steps between today and 1 day before the due date; the
+// client clamps every date into that window so a drifted reply still saves.
+function clampStepDate(dateStr, item) {
+  const min = todayStr();
+  let max = addDays(item.date, -1);
+  if (!max || max < min) max = min;
+  let d = /^\d{4}-\d{2}-\d{2}$/.test(dateStr || "") ? dateStr : min;
+  if (d < min) d = min;
+  if (d > max) d = max;
+  return d;
+}
+
+function addDays(dateStr, days) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr || "");
+  if (!m) return "";
+  const d = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+  d.setDate(d.getDate() + days);
+  const pad = (n) => (n < 10 ? "0" + n : String(n));
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+async function requestPlan(item, groupSize) {
+  if (!item) return;
+  if (AI_URL === "PASTE_APPS_SCRIPT_URL_HERE") {
+    planAskMsg.textContent =
+      "The AI helper isn't set up yet — ask the app's owner to add the Apps Script URL in app.js.";
+    planAskMsg.classList.add("plan-ask-error");
+    return;
+  }
+
+  showPlanStep("loading");
+  planLoadingText.textContent = "Writing your plan...";
+
+  const body = {
+    mode: "plan",
+    today: todayStr(),
+    title: item.title,
+    subject: subjectLabel(item.subject),
+    due_date: item.date,
+    notes: item.notes || "",
+    summary: item.summary || "",
+    source_text: (item.source_text || "").slice(0, MAX_SOURCE_CHARS),
+    group_size: groupSize,
+  };
+
+  try {
+    const res = await fetch(AI_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`Server replied ${res.status}`);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+
+    const plan = normalizePlanReply(data, item);
+    if (plan.steps.length === 0) {
+      throw new Error("the AI didn't return any steps");
+    }
+    currentPlan = { plan, groupSize };
+    renderPlanResult(item, plan, groupSize);
+    showPlanStep("result");
+  } catch (err) {
+    planAskMsg.textContent = `Couldn't write the plan (${err.message || "network error"}). Pick again to retry.`;
+    planAskMsg.classList.add("plan-ask-error");
+    planMembersRow.classList.add("hidden");
+    showPlanStep("ask");
+  }
+}
+
+function normalizePlanReply(data, item) {
+  const outline = (Array.isArray(data.outline) ? data.outline : [])
+    .map((s) => String(s || "").trim())
+    .filter(Boolean);
+  const steps = (Array.isArray(data.steps) ? data.steps : [])
+    .map((s) =>
+      typeof s === "string"
+        ? { title: s.trim(), date: clampStepDate("", item) }
+        : {
+            title: String((s && s.title) || "").trim(),
+            date: clampStepDate(String((s && s.date) || ""), item),
+          }
+    )
+    .filter((s) => s.title);
+  const split = (Array.isArray(data.split) ? data.split : [])
+    .map((m) => ({
+      member: String((m && m.member) || "").trim(),
+      tasks: (Array.isArray(m && m.tasks) ? m.tasks : [])
+        .map((t) => String(t || "").trim())
+        .filter(Boolean),
+    }))
+    .filter((m) => m.member && m.tasks.length > 0);
+  return { outline, steps, split };
+}
+
+function renderPlanResult(item, plan, groupSize) {
+  planResultContent.classList.remove("hidden");
+  planErrorMsg.textContent = "";
+  planIntro.textContent = `A plan to finish "${item.title}" before ${formatDueShort(item)}:`;
+
+  planOutlineEl.innerHTML = "";
+  plan.outline.forEach((line) => {
+    const li = document.createElement("li");
+    li.textContent = line;
+    planOutlineEl.append(li);
+  });
+
+  planStepsEl.innerHTML = "";
+  plan.steps.forEach((step) => {
+    const li = document.createElement("li");
+    li.className = "plan-step-row";
+    const title = document.createElement("span");
+    title.className = "plan-step-title";
+    title.textContent = step.title;
+    const date = document.createElement("span");
+    date.className = "plan-step-date";
+    date.textContent = aiDateLabel(step.date);
+    li.append(title, date);
+    planStepsEl.append(li);
+  });
+
+  // "Who does what" only exists for groups
+  planSplitEl.innerHTML = "";
+  if (groupSize > 1 && plan.split.length > 0) {
+    planSplitSection.classList.remove("hidden");
+    plan.split.forEach((m) => {
+      const li = document.createElement("li");
+      li.className = "plan-split-row";
+      const name = document.createElement("span");
+      name.className = "plan-split-member";
+      name.textContent = m.member;
+      const tasks = document.createElement("span");
+      tasks.className = "plan-split-tasks";
+      tasks.textContent = m.tasks.join(", ");
+      li.append(name, tasks);
+      planSplitEl.append(li);
+    });
+  } else {
+    planSplitSection.classList.add("hidden");
+  }
+}
+
+planSaveBtn.addEventListener("click", () => {
+  if (!planItem || !currentPlan) return;
+  const item = items.find((i) => i.id === planItem.id);
+  if (!item) return;
+
+  item.steps = currentPlan.plan.steps.map((s) => ({ title: s.title, date: s.date, done: false }));
+  item.plan = {
+    outline: currentPlan.plan.outline,
+    split: currentPlan.plan.split,
+    group_size: currentPlan.groupSize,
+  };
+  saveItems();
+  closePlanModal();
+  render();
+});
+
+// WhatsApp: the outline + who-does-what as a neat message for the group chat
+function planWhatsAppText(item, plan, groupSize) {
+  const lines = [`✨ *${itemFullTitle(item)}* — due ${formatDueShort(item)}`, ""];
+  if (plan.outline.length > 0) {
+    lines.push("*Isi kandungan / Outline:*");
+    plan.outline.forEach((line, i) => lines.push(`${i + 1}. ${line}`));
+    lines.push("");
+  }
+  if (groupSize > 1 && plan.split.length > 0) {
+    lines.push("*Who does what:*");
+    plan.split.forEach((m) => lines.push(`• *${m.member}:* ${m.tasks.join(", ")}`));
+    lines.push("");
+  }
+  lines.push("— plan made with DueDue");
+  return lines.join("\n");
+}
+
+async function copyPlanForWhatsApp(text, feedbackBtn) {
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    ok = true;
+  } catch {
+    // Clipboard API unavailable (e.g. non-secure context): textarea fallback
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.append(ta);
+    ta.select();
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    ta.remove();
+  }
+  if (feedbackBtn) {
+    const old = feedbackBtn.textContent;
+    feedbackBtn.textContent = ok ? "Copied ✓" : "Copy failed";
+    setTimeout(() => (feedbackBtn.textContent = old), 1500);
+  }
+  return ok;
+}
+
+planCopyBtn.addEventListener("click", () => {
+  if (!planItem || !currentPlan) return;
+  copyPlanForWhatsApp(
+    planWhatsAppText(planItem, currentPlan.plan, currentPlan.groupSize),
+    planCopyBtn
+  );
+});
+
+// ---------- Saved steps: checklist on the card + progress ----------
+// The checklist lives in the expanded card; ticking a step saves instantly,
+// fires a small confetti and updates the "2/5 steps" progress under the title.
+function createCardSteps(item) {
+  const wrap = document.createElement("div");
+  wrap.className = "card-steps";
+
+  const list = document.createElement("ul");
+  list.className = "steps-list";
+  item.steps.forEach((step, index) => {
+    const li = document.createElement("li");
+    li.className = "step-row" + (step.done ? " done" : "");
+
+    const check = document.createElement("button");
+    check.type = "button";
+    check.className = "step-check" + (step.done ? " checked" : "");
+    check.textContent = "✓";
+    check.title = step.done ? "Mark step as not done" : "Mark step as done";
+    check.setAttribute("aria-label", `Mark step "${step.title}" as ${step.done ? "not done" : "done"}`);
+    check.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleStep(item.id, index, check);
+    });
+
+    const label = document.createElement("span");
+    label.className = "step-label";
+    label.textContent = step.title;
+
+    const date = document.createElement("span");
+    date.className = "step-date";
+    date.textContent = aiDateLabel(step.date);
+
+    li.append(check, label, date);
+    list.append(li);
+  });
+  wrap.append(list);
+
+  if (item.plan) {
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "text-btn";
+    copyBtn.textContent = "Copy for WhatsApp";
+    copyBtn.title = "Copy the outline and who-does-what for the group chat";
+    copyBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      copyPlanForWhatsApp(
+        planWhatsAppText(item, item.plan, item.plan.group_size || 1),
+        copyBtn
+      );
+    });
+    wrap.append(copyBtn);
+  }
+
+  return wrap;
+}
+
+function toggleStep(id, index, sourceEl) {
+  const item = items.find((i) => i.id === id);
+  if (!item || !Array.isArray(item.steps) || !item.steps[index]) return;
+
+  const rect = sourceEl.getBoundingClientRect();
+  item.steps[index].done = !item.steps[index].done;
+  saveItems();
+  if (item.steps[index].done) {
+    confettiAt(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  }
+  render();
+}
+
+// Small confetti burst at the viewport point where a step was ticked
+function confettiAt(x, y) {
+  const container = document.createElement("div");
+  container.className = "confetti-container";
+  container.style.left = `${x}px`;
+  container.style.top = `${y}px`;
+  const pieces = 14;
+  for (let i = 0; i < pieces; i++) {
+    const p = document.createElement("span");
+    p.className = "confetti-piece";
+    p.style.background = SUBJECT_PALETTE[i % SUBJECT_PALETTE.length];
+    const angle = (Math.PI * 2 * i) / pieces + Math.random() * 0.6;
+    const dist = 28 + Math.random() * 42;
+    p.style.setProperty("--dx", `${Math.cos(angle) * dist}px`);
+    p.style.setProperty("--dy", `${Math.sin(angle) * dist}px`);
+    p.style.animationDelay = `${Math.random() * 0.08}s`;
+    container.append(p);
+  }
+  document.body.append(container);
+  setTimeout(() => container.remove(), 900);
+}
+
 // ---------- Item actions ----------
 function toggleDone(id) {
   const item = items.find((i) => i.id === id);
@@ -2573,6 +3000,16 @@ function renderCalendar() {
 
     const openItems = visibleItems.filter((i) => dayKey(i.date) === key && !i.done);
     const doneItems = visibleItems.filter((i) => dayKey(i.date) === key && i.done);
+    // Steps saved from an AI plan also show on their day: a small hollow
+    // square mark in the item's subject color (items keep their solid line)
+    const daySteps = [];
+    visibleItems.forEach((i) => {
+      if (Array.isArray(i.steps)) {
+        i.steps.forEach((s) => {
+          if (dayKey(s.date) === key) daySteps.push({ item: i, step: s });
+        });
+      }
+    });
     if (openItems.length > 0) {
       cell.classList.add("has-items");
       // Short colored line(s) under the number, one per subject (max 3)
@@ -2585,7 +3022,31 @@ function renderCalendar() {
         mark.style.background = c;
         marks.append(mark);
       });
-      marks.title = openItems.map((i) => `${subjectLabel(i.subject)} · ${i.title}`).join("\n");
+      const stepCount = daySteps.filter((d) => !d.step.done).length;
+      if (stepCount > 0) {
+        const stepMark = document.createElement("span");
+        stepMark.className = "cal-mark cal-mark-step";
+        stepMark.style.borderColor = subjectColor(daySteps[0].item.subject);
+        stepMark.textContent = "✓";
+        marks.append(stepMark);
+      }
+      const titles = openItems.map((i) => `${subjectLabel(i.subject)} · ${i.title}`);
+      daySteps.forEach((d) => {
+        titles.push(`${subjectLabel(d.item.subject)} · step: ${d.step.title}`);
+      });
+      marks.title = titles.join("\n");
+      cell.append(marks);
+    } else if (daySteps.length > 0) {
+      // A day with only steps (no due item): a small hollow square
+      cell.classList.add("has-items");
+      const marks = document.createElement("div");
+      marks.className = "cal-marks";
+      const stepMark = document.createElement("span");
+      stepMark.className = "cal-mark cal-mark-step";
+      stepMark.style.borderColor = subjectColor(daySteps[0].item.subject);
+      stepMark.textContent = "✓";
+      marks.append(stepMark);
+      marks.title = daySteps.map((d) => `${subjectLabel(d.item.subject)} · step: ${d.step.title}`).join("\n");
       cell.append(marks);
     } else if (doneItems.length > 0) {
       cell.classList.add("has-done");
@@ -2800,9 +3261,19 @@ document.addEventListener("keydown", (e) => {
 
 function showDayPanel({ year, month, day }) {
   const key = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-  const dayItems = itemsForFilter()
+  const visible = itemsForFilter();
+  const dayItems = visible
     .filter((i) => dayKey(i.date) === key)
     .sort((a, b) => getDue(a) - getDue(b));
+  // Steps from AI plans that fall on this day, listed under the cards
+  const daySteps = [];
+  visible.forEach((i) => {
+    if (Array.isArray(i.steps)) {
+      i.steps.forEach((s) => {
+        if (dayKey(s.date) === key) daySteps.push({ item: i, step: s });
+      });
+    }
+  });
 
   const dateObj = new Date(year, month, day);
   calDayTitle.textContent = dateObj.toLocaleDateString(undefined, {
@@ -2812,8 +3283,36 @@ function showDayPanel({ year, month, day }) {
   });
 
   calDayList.innerHTML = "";
-  calDayEmpty.classList.toggle("hidden", dayItems.length > 0);
+  calDayEmpty.classList.toggle("hidden", dayItems.length > 0 || daySteps.length > 0);
   dayItems.forEach((item) => calDayList.append(createCard(item)));
+
+  if (daySteps.length > 0) {
+    const stepBox = document.createElement("div");
+    stepBox.className = "cal-day-steps";
+    const title = document.createElement("h3");
+    title.className = "cal-day-steps-title";
+    title.textContent = "Steps";
+    stepBox.append(title);
+    const ul = document.createElement("ul");
+    ul.className = "steps-list";
+    daySteps.forEach(({ item, step }) => {
+      const li = document.createElement("li");
+      li.className = "step-row" + (step.done ? " done" : "");
+      const dot = document.createElement("span");
+      dot.className = "subject-dot";
+      dot.style.background = subjectColor(item.subject);
+      const subj = document.createElement("span");
+      subj.className = "step-subject";
+      subj.textContent = subjectLabel(item.subject);
+      const label = document.createElement("span");
+      label.className = "step-label";
+      label.textContent = step.title;
+      li.append(dot, subj, label);
+      ul.append(li);
+    });
+    stepBox.append(ul);
+    calDayList.append(stepBox);
+  }
   calDayPanel.classList.remove("hidden");
   calComingUp.classList.add("hidden");
 }
@@ -2922,6 +3421,11 @@ registerBackLayer(
   "semester",
   () => !semesterModalOverlay.classList.contains("hidden"),
   () => closeSemesterModal()
+);
+registerBackLayer(
+  "plan",
+  () => !planModalOverlay.classList.contains("hidden"),
+  () => closePlanModal()
 );
 
 switchTab(activeTab, { fromUser: false });

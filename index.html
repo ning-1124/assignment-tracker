@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=24" />
+  <link rel="stylesheet" href="style.css?v=25" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -93,7 +93,7 @@
         </div>
       </section>
     </main>
-    <footer class="version-footer" id="version-footer">v24</footer>
+    <footer class="version-footer" id="version-footer">v25</footer>
   </div>
 
   <!-- Fixed bottom navigation: List | + | Calendar, equal thirds -->
@@ -351,7 +351,74 @@
     </div>
   </div>
 
-  <script src="app.js?v=24"></script>
+  <!-- ===== "Help me start" popup: group size question -> AI plan -> review ===== -->
+  <div class="modal-overlay hidden" id="plan-modal-overlay">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="plan-modal-title">
+      <div class="modal-head">
+        <h2 id="plan-modal-title">Help me start</h2>
+        <button class="icon-btn" id="plan-modal-close" aria-label="Close">✕</button>
+      </div>
+
+      <!-- Step 1: group or individual, then members (2 to 8) -->
+      <div id="plan-step-ask">
+        <p class="plan-ask-msg" id="plan-ask-msg">Group or individual?</p>
+        <div class="plan-choice-row">
+          <button type="button" class="plan-choice" id="plan-choice-individual">
+            <span class="plan-choice-icon" aria-hidden="true">👤</span>
+            <span class="plan-choice-text">Individual</span>
+          </button>
+          <button type="button" class="plan-choice" id="plan-choice-group">
+            <span class="plan-choice-icon" aria-hidden="true">👥</span>
+            <span class="plan-choice-text">Group</span>
+          </button>
+        </div>
+
+        <div id="plan-members-row" class="plan-members-row hidden">
+          <label for="plan-members">How many members?</label>
+          <div class="plan-members-chips" id="plan-members-chips"></div>
+        </div>
+      </div>
+
+      <!-- Step 2: loading -->
+      <div id="plan-step-loading" class="hidden">
+        <div class="ai-loading">
+          <span class="ai-spinner" aria-hidden="true"></span>
+          <span id="plan-loading-text">Writing your plan...</span>
+        </div>
+      </div>
+
+      <!-- Step 3: the plan -->
+      <div id="plan-step-result" class="hidden">
+        <p class="ai-review-msg" id="plan-error-msg"></p>
+
+        <div id="plan-result-content">
+          <p class="plan-intro" id="plan-intro"></p>
+
+          <div class="plan-section">
+            <h3 class="plan-section-title">Outline (isi kandungan)</h3>
+            <ol class="plan-outline" id="plan-outline"></ol>
+          </div>
+
+          <div class="plan-section">
+            <h3 class="plan-section-title">Steps</h3>
+            <ul class="plan-steps" id="plan-steps"></ul>
+          </div>
+
+          <div class="plan-section plan-section-split hidden" id="plan-split-section">
+            <h3 class="plan-section-title">Who does what</h3>
+            <ul class="plan-split" id="plan-split"></ul>
+          </div>
+
+          <div class="form-buttons">
+            <button type="button" id="plan-copy-btn" class="btn secondary">Copy for WhatsApp</button>
+            <button type="button" id="plan-save-btn" class="btn primary">Save steps</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=25"></script>
   <script>
     // Register the service worker so DueDue works offline and is installable.
     if ("serviceWorker" in navigator) {

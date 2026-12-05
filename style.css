@@ -1890,3 +1890,390 @@ input.sem-date-warn {
 textarea.ai-input {
   resize: vertical;
 }
+
+/* ============================================================
+   v25 — "Help me start": plan popup, saved steps, progress,
+   confetti, calendar step marks
+   ============================================================ */
+
+/* ---- Plan popup: "Group or individual?" ---- */
+.plan-ask-msg {
+  margin: 8px 0 12px;
+  font-size: 0.9rem;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+.plan-ask-msg.plan-ask-error {
+  color: var(--danger);
+  font-weight: var(--weight-normal);
+}
+
+.plan-choice-row {
+  display: flex;
+  gap: 10px;
+}
+
+.plan-choice {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 10px;
+  border: var(--border);
+  border-radius: var(--radius);
+  background: #FFFFFF;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.plan-choice:hover {
+  border-color: #D6D6D6;
+  background: var(--accent-soft);
+}
+
+.plan-choice-icon {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+/* "How many members?" chip row (2 to 8) */
+.plan-members-row {
+  margin-top: 16px;
+}
+
+.plan-members-row label {
+  margin-top: 0;
+}
+
+.plan-members-chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.plan-member-chip {
+  width: 44px;
+  height: 44px;
+  border: var(--border);
+  border-radius: 12px;
+  background: #FFFFFF;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: var(--weight-bold);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.plan-member-chip:hover {
+  border-color: var(--text);
+  background: var(--accent-soft);
+}
+
+/* ---- Plan result: the 3 sections ---- */
+.plan-intro {
+  margin: 8px 0 14px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.plan-section {
+  margin-bottom: 14px;
+}
+
+.plan-section-title {
+  margin: 0 0 8px;
+  font-size: 0.68rem;
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--muted);
+}
+
+.plan-outline {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.plan-outline li + li {
+  margin-top: 4px;
+}
+
+.plan-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plan-step-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border: var(--border);
+  border-radius: 10px;
+  background: #FFFFFF;
+  font-size: 0.85rem;
+}
+
+.plan-step-title {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.plan-step-date {
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+/* "Who does what" (groups only) */
+.plan-split {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plan-split-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 12px;
+  border: var(--border);
+  border-radius: 10px;
+  background: #FFFFFF;
+  font-size: 0.85rem;
+}
+
+.plan-split-member {
+  flex-shrink: 0;
+  font-weight: var(--weight-bold);
+  color: var(--text);
+}
+
+.plan-split-tasks {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+}
+
+/* ---- Expanded card: "✨ Help me start" button ---- */
+.plan-help-btn {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 11px 14px;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  text-align: left;
+}
+
+.plan-help-btn:hover {
+  background: #F6E885;
+}
+
+/* ---- Saved steps: checklist inside the expanded card ---- */
+.card-steps {
+  margin-top: 10px;
+}
+
+.steps-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.step-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
+.step-row .subject-dot {
+  align-self: center;
+}
+
+.step-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid #D6D6D6;
+  background: #FFFFFF;
+  color: transparent;
+  font-size: 0.6rem;
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  align-self: center;
+}
+
+.step-check:hover {
+  border-color: var(--text);
+}
+
+.step-check.checked {
+  background: var(--text);
+  border-color: var(--text);
+  color: #FFFFFF;
+}
+
+.step-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.step-date {
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.step-subject {
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+}
+
+/* Ticked step: quiet, crossed out */
+.step-row.done .step-label {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.step-row.done .step-date {
+  color: #CFCFCF;
+}
+
+/* ---- Card progress: "2/5 steps" + thin bar ---- */
+.item-steps {
+  margin-top: 5px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.item-steps-label {
+  font-size: 0.68rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.item-steps-bar {
+  flex: 1;
+  min-width: 0;
+  height: 3px;
+  border-radius: 999px;
+  background: #F0F0F0;
+  overflow: hidden;
+}
+
+.item-steps-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--text);
+  transition: width 0.25s ease;
+}
+
+.item.done .item-steps-label,
+.item.done .item-steps-bar {
+  opacity: 0.5;
+}
+
+/* ---- Calendar: step marks under the day number ---- */
+/* A small hollow square with a check in the subject color, next to the
+   solid subject lines of due items */
+.cal-mark-step {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  border: 1.5px solid;
+  background: transparent;
+  color: transparent;
+  font-size: 0.5rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+/* Steps section in the tapped-day panel */
+.cal-day-steps {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: var(--border);
+  border-radius: var(--radius);
+  background: #FFFFFF;
+}
+
+.cal-day-steps-title {
+  margin: 0 0 8px;
+  font-size: 0.68rem;
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--muted);
+}
+
+.cal-day-steps .step-row {
+  font-size: 0.8rem;
+}
+
+/* ---- Confetti: small burst at the ticked step ---- */
+.confetti-container {
+  position: fixed;
+  z-index: 200;
+  pointer-events: none;
+}
+
+.confetti-piece {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  animation: confetti-fly 0.7s ease-out forwards;
+}
+
+@keyframes confetti-fly {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx, 0px), var(--dy, 40px)) rotate(220deg);
+    opacity: 0;
+  }
+}

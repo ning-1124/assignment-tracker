@@ -1,8 +1,11 @@
 // DueDue AI backend — Google Apps Script web app.
 //
-// CHANGED in v24: "mode": "semester" now returns EVERY semester found as
-// {"semesters":[{"name","week1_start","break_start","break_weeks",
-// "teaching_weeks"}]}. AFTER EDITING THIS FILE you must copy it into
+// CHANGED in v25: new "mode": "plan" ("Help me start" button). The app sends
+// the assignment (title, subject, due date, notes, summary, saved source
+// text) plus today's date and group size; the AI replies with a practical
+// outline, dated steps spread from today to 1 day before the due date, and a
+// task split for groups. max_tokens 2000.
+// AFTER EDITING THIS FILE you must copy it into
 // script.google.com and Deploy > Manage deployments > Edit (pencil) >
 // Version: New version > Deploy, so the web app serves the new code.
 //
@@ -42,6 +45,9 @@ function doPost(e) {
     if (payload.mode === "semester") {
       // Academic calendar upload: return only the semester dates JSON
       return askIlmuSemester(payload, today, apiKey);
+    } else if (payload.mode === "plan") {
+      // "Help me start": outline + dated steps + group task split
+      return askIlmuPlan(payload, today, apiKey);
     } else if (payload.image) {
       // One image upload (routed here when the browser sends a resized JPEG)
       body = buildImageBody([payload.image], today, payload.semester);
@@ -321,6 +327,123 @@ function semesterPrompt(today) {
     "Reply ONLY with a JSON array, no other text, in this exact shape: " +
     '[{"name":"Semester 1 2026/27","week1_start":"YYYY-MM-DD","break_start":"YYYY-MM-DD or null","break_weeks":1,"teaching_weeks":14}]'
   );
+}
+
+// ---------- "plan" mode: Help me start ----------
+// The app sends the assignment details + group size; the AI writes a
+// practical outline, steps dated from today to 1 day before the due date,
+// and a task split for groups. Reply shape:
+// {"outline":["1. Pengenalan",...],
+//  "steps":[{"title":"Find 3 sources","date":"YYYY-MM-DD"},...],
+//  "split":[{"member":"Member 1","tasks":["Pengenalan","References"]},...]}
+
+function planPrompt(payload, today) {
+  var groupSize = parseInt(payload.group_size, 10);
+  if (isNaN(groupSize) || groupSize < 1) groupSize = 1;
+  var groupLine =
+    groupSize > 1
+      ? "This is a GROUP assignment with " + groupSize + " members (Member 1 to Member " + groupSize + "). " +
+        "The 'split' array MUST have exactly " + groupSize + " entries, one per member. " +
+        "Split the outline sections and tasks fairly between the members. " +
+        "Give every member a mix of writing and research work. "
+      : "This is an INDIVIDUAL assignment. Return an empty array for 'split'. ";
+
+  return (
+    "You are a study planner for MALAYSIAN UNIVERSITY students (undergraduate, semester system). " +
+    "You write a practical, realistic plan to START and FINISH a university assignment. " +
+    "TODAY'S DATE IS " + today + ". The assignment is due " + payload.due_date + ". " +
+    "Write the outline and ALL step titles in the SAME LANGUAGE as the assignment source text " +
+    "(Malay source -> Malay outline and steps, e.g. 'Pengenalan', 'Cari 3 sumber'; English source -> English). " +
+    "Use the standard Malaysian university report structure the assignment asks for " +
+    "(typically: Pengenalan/Introduction, Isi Kandungan body sections, Kesimpulan/Conclusion, Rujukan/References). " +
+    "The plan must be PRACTICAL: start with understanding the question and finding sources, " +
+    "end with writing, proofreading and submission checks. Follow any format, word count, " +
+    "weight or submission instructions found in the notes, summary or source text. " +
+    groupLine +
+    "STEPS RULE: the 'steps' array has 4 to 8 steps, each with a title (max 8 words) and a date. " +
+    "Spread the steps evenly between today (" + today + ") and 1 day before the due date " +
+    "(the last step MUST NOT be on or after the due date). " +
+    "Order steps by date, earliest first. Dates are real dates in YYYY-MM-DD format. " +
+    "Step titles describe one concrete action each, like 'Find 3 sources', 'Write first draft', 'Proofread and format'. " +
+    "SPLIT RULE: each member's 'tasks' lists the outline sections and duties they own, using the " +
+    "same wording as the outline. " +
+    "Reply ONLY with a JSON object, no other text, in this exact shape: " +
+    '{"outline":["1. Pengenalan","2. ..."],"steps":[{"title":"Find 3 sources","date":"YYYY-MM-DD"}],' +
+    '"split":[{"member":"Member 1","tasks":["Pengenalan"]}]} ' +
+    "outline: 4 to 8 numbered entries, the report's section headings in order. " +
+    "If the source text or notes are empty, plan based on the title and type alone."
+  );
+}
+
+function askIlmuPlan(payload, today, apiKey) {
+  var parts = [];
+  parts.push("Assignment to plan:");
+  parts.push("Title: " + (payload.title || "").toString());
+  parts.push("Subject: " + (payload.subject || "").toString());
+  parts.push("Due date: " + (payload.due_date || "").toString());
+  if (payload.notes) parts.push("Notes: " + payload.notes.toString());
+  if (payload.summary) parts.push("Summary of the source: " + payload.summary.toString());
+  var sourceText = (payload.source_text || "").toString();
+  if (sourceText) parts.push("Source text (the original assignment instructions):\n" + sourceText.substring(0, MAX_TEXT_CHARS));
+
+  var request = {
+    model: ILMU_MODEL,
+    max_tokens: 2000,
+    system: planPrompt(payload, today),
+    messages: [
+      {
+        role: "user",
+        content: parts.join("\n\n") + "\n\nWrite the outline, the dated steps and the task split."
+      }
+    ]
+  };
+
+  var response = UrlFetchApp.fetch(ILMU_API_URL, {
+    method: "post",
+    contentType: "application/json",
+    headers: {
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01"
+    },
+    payload: JSON.stringify(request),
+    muteHttpExceptions: true
+  });
+
+  if (response.getResponseCode() !== 200) {
+    return jsonOut({ error: "ILMU API error (HTTP " + response.getResponseCode() + ")." });
+  }
+
+  var reply = JSON.parse(response.getContentText());
+  var resultText = "";
+  if (reply.content && reply.content.length > 0) {
+    for (var c = 0; c < reply.content.length; c++) {
+      if (reply.content[c].type === "text") resultText += reply.content[c].text || "";
+    }
+  }
+
+  // Strip ``` fences the model sometimes adds around the JSON
+  var cleaned = resultText.trim();
+  if (cleaned.indexOf("```") !== -1) {
+    cleaned = cleaned.replace(/```[a-zA-Z]*\s*/g, "").replace(/```/g, "").trim();
+  }
+
+  var result;
+  try {
+    result = JSON.parse(cleaned);
+  } catch (err) {
+    return jsonOut({ error: "The AI reply wasn't valid plan JSON. Try again." });
+  }
+
+  var out = {
+    outline: Array.isArray(result.outline) ? result.outline : [],
+    steps: Array.isArray(result.steps) ? result.steps : [],
+    split: Array.isArray(result.split) ? result.split : []
+  };
+
+  if (out.steps.length === 0) {
+    return jsonOut({ error: "The AI didn't return any steps. Try again." });
+  }
+  return jsonOut(out);
 }
 
 function askIlmuSemester(payload, today, apiKey) {
