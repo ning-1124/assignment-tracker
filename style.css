@@ -450,6 +450,16 @@ main {
   text-overflow: ellipsis;
 }
 
+/* Due date + time in grey under the title, shown on collapsed cards too */
+.item-when {
+  font-size: 0.73rem;
+  color: var(--muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Expanded details: due date/time, full notes, action text buttons */
 .item-details {
   display: none;
@@ -516,6 +526,7 @@ main {
 }
 
 .item.done .item-meta,
+.item.done .item-when,
 .item.done .item-date,
 .item.done .notes {
   color: #ADADAD;
@@ -666,12 +677,18 @@ main {
   display: none !important;
 }
 
-/* Small grey version marker at the bottom of the page */
-.version-footer {
+/* Day cell: the number, bounded by the thin grid lines */
+.cal-day {
+  min-height: 46px;
+  border-radius: 0;
+  padding: 5px 2px 4px;
+  font-size: 0.82rem;
   text-align: center;
-  font-size: 0.64rem;
-  color: #BDBDBD;
-  padding: 14px 0 6px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
 }
 
 /* ---- Modal (bottom sheet) ---- */
@@ -865,7 +882,7 @@ textarea:focus {
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 /* Blank cell above the week-number column */
@@ -876,8 +893,25 @@ textarea:focus {
 .cal-grid {
   display: grid;
   grid-template-columns: var(--cal-week-col) repeat(7, minmax(0, 1fr));
-  gap: 2px;
+  gap: 0;
   align-items: stretch;
+}
+
+/* Thin light grid lines between days: right + bottom edges only, so
+   shared lines never double up. The weekday header adds the top line. */
+.cal-weekdays > * {
+  border-bottom: 1px solid #EEEEEE;
+  padding-bottom: 4px;
+}
+
+.cal-day,
+.cal-week-num {
+  border-right: 1px solid #EEEEEE;
+  border-bottom: 1px solid #EEEEEE;
+}
+
+.cal-week-num {
+  border-left: 1px solid #EEEEEE;
 }
 
 /* Narrow light-grey week-number cell on the left of each week row */

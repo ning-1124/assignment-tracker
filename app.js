@@ -744,6 +744,11 @@ function createCard(item) {
   titleEl.className = "item-title";
   titleEl.textContent = item.title;
 
+  // Due date + time in grey under the title, visible on collapsed cards
+  const whenEl = document.createElement("div");
+  whenEl.className = "item-when";
+  whenEl.textContent = formatDue(item);
+
   const details = document.createElement("div");
   details.className = "item-details";
   const dateEl = document.createElement("div");
@@ -790,7 +795,7 @@ function createCard(item) {
 
   actionsRow.append(remindBtn, editBtn, deleteBtn);
   details.append(actionsRow);
-  body.append(meta, titleEl, details);
+  body.append(meta, titleEl, whenEl, details);
 
   // Right: days left — bold number, small label under it
   const due = document.createElement("div");
