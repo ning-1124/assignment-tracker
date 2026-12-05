@@ -1136,20 +1136,7 @@ textarea:focus {
   gap: 8px;
 }
 
-/* ---- Settings popup: subjects (colors + renaming) ---- */
-.sem-subjects {
-  margin-top: 22px;
-}
-
-.sem-subjects-title {
-  font-size: 0.68rem;
-  font-weight: var(--weight-medium);
-  text-transform: uppercase;
-  letter-spacing: 1.4px;
-  color: var(--muted);
-  margin: 0 0 2px;
-}
-
+/* ---- Settings popup: subjects tab (colors + renaming) ---- */
 .sem-subjects-sub {
   font-size: 0.72rem;
   color: var(--muted);
@@ -1381,15 +1368,276 @@ textarea:focus {
   word-break: break-all;
 }
 
-/* "Use UPM Sem 1 2026/27": full-width quick-fill button */
-.upm-btn {
-  width: 100%;
-  margin-top: 16px;
-  padding: 9px 12px;
-  font-size: 0.85rem;
+/* ---- Settings popup: 3 tabs ---- */
+/* Segmented control: one soft grey pill, the active tab a white raised chip */
+.settings-tabs {
+  display: flex;
+  gap: 2px;
+  background: var(--chip-bg);
+  border-radius: 999px;
+  padding: 3px;
+  margin: 4px 0 14px;
 }
 
-/* AI-read semester result: the 3 dates shown before saving */
+.settings-tab {
+  position: relative;
+  flex: 1;
+  border: none;
+  background: none;
+  border-radius: 999px;
+  padding: 7px 4px;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: var(--weight-medium);
+  color: var(--chip-text);
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.settings-tab:hover {
+  color: var(--text);
+}
+
+.settings-tab.active {
+  background: #FFFFFF;
+  color: var(--text);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.09);
+}
+
+/* First-time guide: unseen tabs get a small yellow dot */
+.settings-tab-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  margin-right: 5px;
+  flex-shrink: 0;
+}
+
+.settings-tab.active .settings-tab-dot {
+  display: none; /* the user is looking at this tab right now */
+}
+
+/* "Set your semester": small grey link in the header, replaces the week pill */
+.set-semester-link {
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.set-semester-link:hover {
+  color: var(--text);
+}
+
+/* "✨ Upload academic calendar — AI finds your weeks": soft yellow card */
+.sem-upload-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--text);
+  padding: 13px 14px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  text-align: left;
+}
+
+.sem-upload-card:hover {
+  background: #F6E885;
+}
+
+.sem-upload-icon {
+  flex-shrink: 0;
+  font-size: 1rem;
+}
+
+.sem-upload-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* "or enter dates": quiet grey divider text under the upload card */
+.sem-manual-note {
+  margin: 14px 0 0;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+/* "Has mid-semester break" switch */
+.sem-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.sem-switch-row label {
+  margin: 0;
+}
+
+.sem-switch-label {
+  font-size: 0.8rem;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+/* The switch itself: quiet grey pill, yellow knob when on */
+.sem-switch {
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  border: none;
+  background: #DDDDDD;
+  position: relative;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background 0.15s ease;
+}
+
+.sem-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  transition: left 0.15s ease;
+}
+
+.sem-switch[aria-checked="true"] {
+  background: var(--accent);
+}
+
+.sem-switch[aria-checked="true"] .sem-switch-knob {
+  left: 21px;
+}
+
+/* "These dates look like a different year" warning */
+.sem-year-warning {
+  margin-top: 14px;
+  background: var(--accent-soft);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.78rem;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+/* A date field flagged by the year warning */
+input.sem-date-warn {
+  border-color: var(--accent);
+  background: #FFFBEC;
+}
+
+/* "Reset semester": small red text button at the bottom of the tab */
+.sem-reset-btn {
+  display: block;
+  margin: 14px auto 0;
+  border: none;
+  background: none;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: var(--weight-medium);
+  color: var(--danger);
+  cursor: pointer;
+}
+
+.sem-reset-btn:hover {
+  background: var(--danger-soft);
+}
+
+/* "Which semester are you in?": one tappable card per semester found */
+.sem-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.sem-picker-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: var(--border);
+  border-radius: 12px;
+  background: #FFFFFF;
+  padding: 10px 13px;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.sem-picker-option:hover {
+  border-color: #DEDEDE;
+  background: #FCFCFC;
+}
+
+.sem-picker-name {
+  font-size: 0.85rem;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+.sem-picker-sub {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+/* Reminders tab: the add-all row with its one-line description */
+.sem-remind-row {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: var(--border);
+  border-radius: 12px;
+  background: #FFFFFF;
+  padding: 12px 14px;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.sem-remind-row:hover {
+  border-color: #DEDEDE;
+  background: #FCFCFC;
+}
+
+.sem-remind-main {
+  font-size: 0.85rem;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+.sem-remind-sub {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+/* AI-read semester result: the dates shown before saving */
 .sem-result-box {
   border: var(--border);
   border-radius: var(--radius);
