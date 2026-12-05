@@ -90,6 +90,35 @@ const planSplitEl = document.getElementById("plan-split");
 const planCopyBtn = document.getElementById("plan-copy-btn");
 const planSaveBtn = document.getElementById("plan-save-btn");
 
+// Remind bottom sheet (the card's bell) + WhatsApp message preview
+const remindSheetOverlay = document.getElementById("remind-sheet-overlay");
+const remindSheetClose = document.getElementById("remind-sheet-close");
+const remindSheetSub = document.getElementById("remind-sheet-sub");
+const remindSheetOptions = document.getElementById("remind-sheet-options");
+const waPreviewOverlay = document.getElementById("wa-preview-overlay");
+const waPreviewClose = document.getElementById("wa-preview-close");
+const waPreviewCancel = document.getElementById("wa-preview-cancel");
+const waPreviewText = document.getElementById("wa-preview-text");
+const waPreviewSend = document.getElementById("wa-preview-send");
+
+// Group reminder message editor (Settings > Reminders)
+const groupMsgBtn = document.getElementById("group-msg-btn");
+const groupMsgOverlay = document.getElementById("group-msg-overlay");
+const groupMsgClose = document.getElementById("group-msg-close");
+const gmPresetRow = document.getElementById("gm-preset-row");
+const gmText = document.getElementById("gm-text");
+const gmPreview = document.getElementById("gm-preview");
+const gmCancel = document.getElementById("gm-cancel");
+const gmSave = document.getElementById("gm-save");
+
+// "Help me start": More… count input + optional member names
+const planMoreRow = document.getElementById("plan-more-row");
+const planMoreInput = document.getElementById("plan-more-input");
+const planMoreGo = document.getElementById("plan-more-go");
+const planNamesRow = document.getElementById("plan-names-row");
+const planNamesInput = document.getElementById("plan-names");
+const planNamesGo = document.getElementById("plan-names-go");
+
 const calGrid = document.getElementById("cal-grid");
 const calMonthLabel = document.getElementById("cal-month-label");
 const calDayPanel = document.getElementById("cal-day-panel");
@@ -743,12 +772,83 @@ function openGoogleCalendar(item) {
   );
 }
 
-// wa.me share link with a ready-made reminder message for the group chat
-function whatsappHref(item) {
-  const left = countdown(item).toLowerCase();
-  const message =
-    `📌 Reminder: ${itemFullTitle(item)} is due ${formatDueShort(item)} (${left}). ` +
-    `Let's finish our parts! — sent from DueDue`;
+// ---------- Group reminder message (Settings > Reminders) ----------
+// One editable template for the WhatsApp "Remind group" message, with
+// language presets. Placeholders: {subject} {title} {due} {daysleft}.
+// {due} and {daysleft} are written in the template's language.
+const GM_KEY = "assignmentTrackerGroupMessage";
+const GM_MAX_CHARS = 500;
+
+const GM_PRESETS = {
+  en: {
+    label: "English",
+    // "3 days" / "3 days left" style for {daysleft}
+    daysLeft: (n) => `${n} day${n === 1 ? "" : "s"}`,
+    daysLeftIn: (n) => `${n} day${n === 1 ? "" : "s"} left`,
+    template:
+      "📌 Reminder: {subject} {title} is due {due} ({daysleft}). Let's finish our parts! — sent from DueDue",
+  },
+  ms: {
+    label: "Bahasa Melayu",
+    daysLeft: (n) => `${n} hari`,
+    daysLeftIn: (n) => `tinggal ${n} hari`,
+    template:
+      "📌 Peringatan: {subject} {title} perlu dihantar {due} (tinggal {daysleft}). Jom siapkan bahagian masing-masing! — dari DueDue",
+  },
+  zh: {
+    label: "中文",
+    daysLeft: (n) => `${n}天`,
+    daysLeftIn: (n) => `还剩 ${n}天`,
+    template:
+      "📌 提醒：{subject} {title} 在 {due} 截止（还剩 {daysleft}）。大家加油完成自己的部分！— 来自 DueDue",
+  },
+};
+
+// Detects the template's language so {daysleft} is written in that language
+// ("3 days" / "3 hari" / "3天"). Falls back to English.
+function gmLangOf(template) {
+  if (/[一-鿿]/.test(template)) return "zh";
+  if (/\b(hari|tinggal|dihantar|peringatan|masing)\b/i.test(template)) return "ms";
+  if (/\b(days|left|due|reminder)\b/i.test(template)) return "en";
+  return "en";
+}
+
+function loadGroupMessage() {
+  const saved = localStorage.getItem(GM_KEY);
+  if (saved && saved.trim()) return saved;
+  return GM_PRESETS.en.template; // default: English template
+}
+
+let groupMessage = loadGroupMessage();
+
+function saveGroupMessage() {
+  localStorage.setItem(GM_KEY, groupMessage);
+}
+
+// Fills the template with a real item's values. {daysleft} uses the template's
+// language, e.g. "3 days" / "3 hari" / "3天"; overdue items say that instead.
+function fillGroupMessage(item, template) {
+  const lang = GM_PRESETS[gmLangOf(template)] ? gmLangOf(template) : "en";
+  const presets = GM_PRESETS[lang];
+  const due = formatDueShort(item);
+  let daysleft;
+  if (item.done) {
+    daysleft = { en: "done", ms: "selesai", zh: "已完成" }[lang];
+  } else if (getDue(item) < Date.now()) {
+    const days = Math.max(1, Math.floor((Date.now() - getDue(item)) / 86400000));
+    daysleft = { en: `${days} day${days === 1 ? "" : "s"} overdue`, ms: `terlewat ${days} hari`, zh: `已逾期${days}天` }[lang];
+  } else {
+    daysleft = presets.daysLeft(daysLeft(item));
+  }
+  return template
+    .replace(/\{subject\}/g, subjectLabel(item.subject))
+    .replace(/\{title\}/g, item.title || "")
+    .replace(/\{due\}/g, due)
+    .replace(/\{daysleft\}/g, daysleft);
+}
+
+// wa.me share link with the reminder message built from the saved template
+function whatsappHref(item, message) {
   return `https://wa.me/?text=${encodeURIComponent(message)}`;
 }
 
@@ -939,38 +1039,59 @@ function createCard(item) {
     details.append(helpBtn);
   }
 
-  // Icon buttons inside the expanded card: Remind (bell), Edit, Delete
+  // Icon buttons inside the expanded card: Remind (bell), Edit, Delete — each
+  // with a tiny label under it
   const actionsRow = document.createElement("div");
   actionsRow.className = "item-actions-row";
 
-  const remindBtn = document.createElement("button");
-  remindBtn.type = "button";
-  remindBtn.className = "card-icon-btn";
-  remindBtn.title = "Reminders";
-  remindBtn.setAttribute("aria-label", `Reminders for "${item.title}"`);
-  remindBtn.append(createIconSvg("bell"));
-  remindBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    openRemindMenu(remindBtn, item);
-  });
+  const makeActionBtn = (iconName, label, title, ariaLabel, extraClass, onClick) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "card-icon-btn" + (extraClass ? " " + extraClass : "");
+    btn.title = title;
+    btn.setAttribute("aria-label", ariaLabel);
+    const icon = document.createElement("span");
+    icon.className = "card-icon-btn-icon";
+    icon.append(createIconSvg(iconName));
+    const labelEl = document.createElement("span");
+    labelEl.className = "card-icon-btn-label";
+    labelEl.textContent = label;
+    btn.append(icon, labelEl);
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      onClick();
+    });
+    return btn;
+  };
 
-  const editBtn = document.createElement("button");
-  editBtn.type = "button";
-  editBtn.className = "card-icon-btn";
-  editBtn.title = "Edit";
-  editBtn.setAttribute("aria-label", `Edit "${item.title}"`);
-  editBtn.append(createIconSvg("pencil"));
-  editBtn.addEventListener("click", () => startEdit(item.id));
+  const remindBtn = makeActionBtn(
+    "bell",
+    "Remind",
+    "Reminders",
+    `Reminders for "${item.title}"`,
+    "",
+    () => openRemindSheet(item)
+  );
 
-  const deleteBtn = document.createElement("button");
-  deleteBtn.type = "button";
-  deleteBtn.className = "card-icon-btn card-icon-btn-danger";
-  deleteBtn.title = "Delete";
-  deleteBtn.setAttribute("aria-label", `Delete "${item.title}"`);
-  deleteBtn.append(createIconSvg("trash"));
-  deleteBtn.addEventListener("click", () => {
-    if (confirm(`Delete "${item.title}"?`)) deleteItem(item.id);
-  });
+  const editBtn = makeActionBtn(
+    "pencil",
+    "Edit",
+    "Edit",
+    `Edit "${item.title}"`,
+    "",
+    () => startEdit(item.id)
+  );
+
+  const deleteBtn = makeActionBtn(
+    "trash",
+    "Delete",
+    "Delete",
+    `Delete "${item.title}"`,
+    "card-icon-btn-danger",
+    () => {
+      if (confirm(`Delete "${item.title}"?`)) deleteItem(item.id);
+    }
+  );
 
   actionsRow.append(remindBtn, editBtn, deleteBtn);
   details.append(actionsRow);
@@ -1026,20 +1147,14 @@ function createCard(item) {
   return li;
 }
 
-// ---------- Per-card "⋯" reminders menu ----------
-// Small popover anchored to the card's "⋯" button: "Remind me" (Google
-// Calendar link or .ics download) and "Remind group" (WhatsApp message).
-let remindMenuEl = null;
+// ---------- Remind bottom sheet (the card's bell) ----------
+// Slides up from the bottom like the other popups, so nothing is ever clipped
+// by the card: "Google Calendar", "Phone calendar (.ics)" and "Remind group
+// on WhatsApp". Closes via the back gesture, ✕, the dark background or
+// picking an option.
+let remindSheetItem = null;
 
-function closeRemindMenu() {
-  if (remindMenuEl) {
-    remindMenuEl.remove();
-    remindMenuEl = null;
-    popTo("remind-menu");
-  }
-}
-
-function remindMenuOption(iconName, label, description, onClick) {
+function remindSheetOption(iconName, label, description, onClick) {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "remind-menu-option";
@@ -1060,52 +1175,166 @@ function remindMenuOption(iconName, label, description, onClick) {
   btn.append(icon, text);
   btn.addEventListener("click", (e) => {
     e.stopPropagation();
-    closeRemindMenu();
+    closeRemindSheet();
     onClick();
   });
   return btn;
 }
 
-function openRemindMenu(anchorBtn, item) {
-  const wasOpen = remindMenuEl && remindMenuEl.parentElement === anchorBtn;
-  closeRemindMenu();
-  if (wasOpen) return; // tapping "Remind" again just closes it
-
-  const menu = document.createElement("div");
-  menu.className = "remind-menu";
-  menu.setAttribute("role", "menu");
-
-  menu.append(
-    remindMenuOption("gcal", "Google Calendar", "Open a pre-filled event", () =>
+function openRemindSheet(item) {
+  remindSheetItem = item;
+  remindSheetSub.textContent = itemFullTitle(item);
+  remindSheetOptions.innerHTML = "";
+  remindSheetOptions.append(
+    remindSheetOption("gcal", "Google Calendar", "Open a pre-filled event", () =>
       openGoogleCalendar(item)
     ),
-    remindMenuOption("phone", "Phone calendar (.ics)", "Download with 2 alarms", () =>
+    remindSheetOption("phone", "Phone calendar (.ics)", "Download with 2 alarms", () =>
       downloadIcs([item], `duedue-${item.id}.ics`, itemFullTitle(item))
     ),
-    remindMenuOption("whatsapp", "Remind group", "Send a WhatsApp message", () =>
-      window.open(whatsappHref(item), "_blank", "noopener")
+    remindSheetOption("whatsapp", "Remind group on WhatsApp", "Send your group reminder message", () =>
+      openWhatsAppPreview(item)
     )
   );
-
-  anchorBtn.append(menu);
-  remindMenuEl = menu;
-  pushLayer("remind-menu");
+  remindSheetOverlay.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+  pushLayer("remind-sheet");
 }
 
-// Tap outside the menu (or pick an option) -> close it. The "⋯" click that
-// opens the menu lands inside the button, so that target is accepted too.
-document.addEventListener("click", (e) => {
-  if (!remindMenuEl) return;
-  if (remindMenuEl.contains(e.target)) return;
-  if (remindMenuEl.parentElement && remindMenuEl.parentElement.contains(e.target)) return;
-  closeRemindMenu();
+function closeRemindSheet() {
+  if (!remindSheetOverlay.classList.contains("hidden")) popTo("remind-sheet");
+  remindSheetOverlay.classList.add("hidden");
+  document.body.style.overflow = "";
+  remindSheetItem = null;
+}
+
+remindSheetClose.addEventListener("click", closeRemindSheet);
+remindSheetOverlay.addEventListener("click", (e) => {
+  if (e.target === remindSheetOverlay) closeRemindSheet();
 });
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeRemindMenu();
+  if (e.key === "Escape" && !remindSheetOverlay.classList.contains("hidden")) closeRemindSheet();
+});
+
+// ---------- WhatsApp preview: edit the filled message once before sending ----------
+// The saved template filled with the item's values; one last edit chance in a
+// popup, then "Open WhatsApp" sends whatever is in the box.
+let waPreviewItem = null;
+
+function openWhatsAppPreview(item) {
+  waPreviewItem = item;
+  waPreviewText.value = fillGroupMessage(item, groupMessage);
+  waPreviewOverlay.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+  pushLayer("wa-preview");
+}
+
+function closeWhatsAppPreview() {
+  if (!waPreviewOverlay.classList.contains("hidden")) popTo("wa-preview");
+  waPreviewOverlay.classList.add("hidden");
+  document.body.style.overflow = "";
+  waPreviewItem = null;
+}
+
+waPreviewClose.addEventListener("click", closeWhatsAppPreview);
+waPreviewCancel.addEventListener("click", closeWhatsAppPreview);
+waPreviewOverlay.addEventListener("click", (e) => {
+  if (e.target === waPreviewOverlay) closeWhatsAppPreview();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !waPreviewOverlay.classList.contains("hidden")) closeWhatsAppPreview();
+});
+
+waPreviewSend.addEventListener("click", () => {
+  const message = (waPreviewText.value || "").trim();
+  if (!message) {
+    waPreviewText.focus();
+    return;
+  }
+  window.open(whatsappHref(waPreviewItem, message), "_blank", "noopener");
+  closeWhatsAppPreview();
 });
 
 addAllBtn.addEventListener("click", addAllToCalendar);
+
+// ---------- Group reminder message editor (Settings > Reminders) ----------
+// Language presets load a ready template; typing edits it live. The preview
+// fills the placeholders with a real upcoming item (falls back to a made-up
+// one when the list is empty). Save writes it to localStorage.
+let gmOriginal = ""; // the template as it was when the editor opened
+
+// The item shown in the live preview: the next unfinished one by due date,
+// else any item, else a small example item
+function gmPreviewItem() {
+  const open = items.filter((i) => !i.done).sort((a, b) => getDue(a) - getDue(b));
+  const chosen = open[0] || items[0];
+  if (chosen) return chosen;
+  return {
+    subject: "KOM3403",
+    title: "Assignment 2",
+    date: addDays(todayStr(), 3),
+    time: "",
+  };
+}
+
+function refreshGmPreview() {
+  gmPreview.textContent = fillGroupMessage(gmPreviewItem(), gmText.value);
+}
+
+function openGroupMsgEditor() {
+  gmOriginal = groupMessage;
+  gmText.value = groupMessage;
+  refreshGmPreview();
+  groupMsgOverlay.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+  pushLayer("group-msg");
+}
+
+function closeGroupMsgEditor() {
+  if (!groupMsgOverlay.classList.contains("hidden")) popTo("group-msg");
+  groupMsgOverlay.classList.add("hidden");
+  document.body.style.overflow = "";
+}
+
+groupMsgBtn.addEventListener("click", openGroupMsgEditor);
+groupMsgClose.addEventListener("click", closeGroupMsgEditor);
+gmCancel.addEventListener("click", closeGroupMsgEditor);
+groupMsgOverlay.addEventListener("click", (e) => {
+  if (e.target === groupMsgOverlay) closeGroupMsgEditor();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !groupMsgOverlay.classList.contains("hidden")) closeGroupMsgEditor();
+});
+
+// Presets: tap one -> its template replaces the text (still editable)
+gmPresetRow.querySelectorAll(".gm-preset").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    gmText.value = GM_PRESETS[btn.dataset.lang].template;
+    refreshGmPreview();
+    gmText.focus();
+  });
+});
+
+// Live preview while typing; also caps the length
+gmText.addEventListener("input", () => {
+  if (gmText.value.length > GM_MAX_CHARS) {
+    gmText.value = gmText.value.slice(0, GM_MAX_CHARS);
+  }
+  refreshGmPreview();
+});
+
+gmSave.addEventListener("click", () => {
+  const value = gmText.value.trim();
+  if (!value) {
+    gmText.focus();
+    return;
+  }
+  groupMessage = value;
+  saveGroupMessage();
+  closeGroupMsgEditor();
+  showSavedToast();
+});
 
 function isOverdue(item) {
   return !item.done && getDue(item) < Date.now();
@@ -2517,23 +2746,33 @@ aiAddBtn.addEventListener("click", () => {
 
 // ---------- "Help me start" (AI plan: outline, steps, task split) ----------
 // The expanded card's "✨ Help me start" button asks "Group or individual?",
-// then "How many members?" (2-8) for groups, sends mode "plan" to the AI and
-// shows the outline + steps + who-does-what. "Save steps" stores the steps on
-// the item as a checklist; each step also shows on the calendar on its date.
+// then "How many members?" (quick chips 2-8, "More…" types any count 2-30) and
+// an optional member-names list (one per line or comma-separated; when given,
+// the count follows the names and the plan uses real names, remembered per
+// assignment). mode "plan" goes to the AI, which returns the outline + steps +
+// who-does-what — splitting members into teams for groups bigger than 8.
+// "Save steps" stores the steps on the item as a checklist; each step also
+// shows on the calendar on its date.
 const PLAN_MEMBERS_MIN = 2;
-const PLAN_MEMBERS_MAX = 8;
+const PLAN_MEMBERS_MAX = 8; // quick chips; "More…" allows up to 30
+const PLAN_MEMBERS_ABS_MAX = 30;
 
 let planItem = null; // the item being planned (set when the popup opens)
 let currentPlan = null; // { plan: {outline, steps, split}, groupSize }
+let planNames = []; // member names for the current plan (empty = anonymous)
 
 function openPlanModal(item) {
   planItem = item;
   currentPlan = null;
+  planNames = [];
   planModalOverlay.classList.remove("hidden");
   document.body.style.overflow = "hidden";
   planAskMsg.textContent = "Group or individual?";
   planAskMsg.classList.remove("plan-ask-error");
   planMembersRow.classList.add("hidden");
+  planMoreRow.classList.add("hidden");
+  planNamesRow.classList.add("hidden");
+  planNamesInput.value = "";
   renderPlanMembersChips();
   showPlanStep("ask");
   pushLayer("plan");
@@ -2552,7 +2791,8 @@ function showPlanStep(step) {
   planStepResult.classList.toggle("hidden", step !== "result");
 }
 
-// "2 3 4 5 6 7 8" chips; picking one starts the plan request
+// "2 3 4 5 6 7 8" chips + a "More…" button that types any count (2-30);
+// picking one shows the member-names step before the plan request starts
 function renderPlanMembersChips() {
   planMembersChips.innerHTML = "";
   for (let n = PLAN_MEMBERS_MIN; n <= PLAN_MEMBERS_MAX; n++) {
@@ -2561,12 +2801,82 @@ function renderPlanMembersChips() {
     chip.className = "plan-member-chip";
     chip.textContent = n;
     chip.setAttribute("aria-label", `${n} members`);
-    chip.addEventListener("click", () => requestPlan(planItem, n));
+    chip.addEventListener("click", () => showPlanNamesStep(n));
     planMembersChips.append(chip);
   }
+  const more = document.createElement("button");
+  more.type = "button";
+  more.className = "plan-member-chip plan-member-more";
+  more.textContent = "More…";
+  more.setAttribute("aria-label", "Type a bigger group size");
+  more.addEventListener("click", () => {
+    planMoreRow.classList.remove("hidden");
+    planMoreInput.value = "";
+    planMoreInput.focus();
+  });
+  planMembersChips.append(more);
 }
 
-planChoiceIndividual.addEventListener("click", () => requestPlan(planItem, 1));
+// The "More…" number input: 2-30 -> straight to the names step
+planMoreGo.addEventListener("click", () => {
+  const n = parseInt(planMoreInput.value, 10);
+  if (isNaN(n) || n < PLAN_MEMBERS_MIN || n > PLAN_MEMBERS_ABS_MAX) {
+    planMoreInput.focus();
+    return;
+  }
+  planMoreRow.classList.add("hidden");
+  showPlanNamesStep(n);
+});
+
+planMoreInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    planMoreGo.click();
+  }
+});
+
+// Names step: optional member names, one per line or comma-separated. With
+// names, the member count follows the names and the plan uses them; without,
+// the picked count is used with "Member 1, Member 2…". Names remembered per
+// assignment prefill the box.
+function showPlanNamesStep(groupSize) {
+  planMembersRow.classList.add("hidden");
+  planMoreRow.classList.add("hidden");
+  // Names saved on a previous plan for this item prefill the field
+  const saved = planItem && Array.isArray(planItem.members) ? planItem.members : [];
+  planNamesInput.value = saved.join("\n");
+  planNamesRow.classList.remove("hidden");
+
+  const go = () => {
+    const names = parseMemberNames(planNamesInput.value);
+    if (names.length > 0) {
+      // The count follows the names when they are given
+      requestPlan(planItem, names.length, names);
+    } else {
+      requestPlan(planItem, groupSize, []);
+    }
+  };
+  planNamesGo.onclick = go;
+  // Enter (without Shift) in the textarea also starts the plan
+  planNamesInput.onkeydown = (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      go();
+    }
+  };
+  planNamesInput.focus();
+}
+
+// "Aiman, Siti\nWei Ling" -> ["Aiman", "Siti", "Wei Ling"], trimmed, no empties
+function parseMemberNames(raw) {
+  return String(raw || "")
+    .split(/[\n,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, PLAN_MEMBERS_ABS_MAX);
+}
+
+planChoiceIndividual.addEventListener("click", () => requestPlan(planItem, 1, []));
 planChoiceGroup.addEventListener("click", () => {
   planMembersRow.classList.remove("hidden");
 });
@@ -2597,7 +2907,7 @@ function addDays(dateStr, days) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-async function requestPlan(item, groupSize) {
+async function requestPlan(item, groupSize, names = []) {
   if (!item) return;
   if (AI_URL === "PASTE_APPS_SCRIPT_URL_HERE") {
     planAskMsg.textContent =
@@ -2620,6 +2930,7 @@ async function requestPlan(item, groupSize) {
     source_text: (item.source_text || "").slice(0, MAX_SOURCE_CHARS),
     group_size: groupSize,
   };
+  if (names.length > 0) body.member_names = names;
 
   try {
     const res = await fetch(AI_URL, {
@@ -2636,12 +2947,14 @@ async function requestPlan(item, groupSize) {
       throw new Error("the AI didn't return any steps");
     }
     currentPlan = { plan, groupSize };
-    renderPlanResult(item, plan, groupSize);
+    planNames = names;
+    renderPlanResult(item, plan, groupSize, names);
     showPlanStep("result");
   } catch (err) {
     planAskMsg.textContent = `Couldn't write the plan (${err.message || "network error"}). Pick again to retry.`;
     planAskMsg.classList.add("plan-ask-error");
     planMembersRow.classList.add("hidden");
+    planNamesRow.classList.add("hidden");
     showPlanStep("ask");
   }
 }
@@ -2671,7 +2984,7 @@ function normalizePlanReply(data, item) {
   return { outline, steps, split };
 }
 
-function renderPlanResult(item, plan, groupSize) {
+function renderPlanResult(item, plan, groupSize, names = []) {
   planResultContent.classList.remove("hidden");
   planErrorMsg.textContent = "";
   planIntro.textContent = `A plan to finish "${item.title}" before ${formatDueShort(item)}:`;
@@ -2729,6 +3042,10 @@ planSaveBtn.addEventListener("click", () => {
     split: currentPlan.plan.split,
     group_size: currentPlan.groupSize,
   };
+  // Remember the member names for this assignment (used to prefill the next
+  // "Help me start" and by the WhatsApp plan message)
+  if (planNames.length > 0) item.members = planNames;
+  else delete item.members;
   saveItems();
   closePlanModal();
   render();
@@ -3522,7 +3839,7 @@ document.getElementById("cal-today").addEventListener("click", () => {
 // ---------- Render all ----------
 // Always renders BOTH tabs so they can never drift apart, whatever changed.
 function render() {
-  closeRemindMenu(); // the old menu's card may have been re-rendered away
+  closeRemindSheet(); // the sheet's card may have been re-rendered away
   renderHeader();
   renderList();
   refreshSubjectSuggestions();
@@ -3646,9 +3963,19 @@ registerBackLayer(
   () => closeLegendPalette()
 );
 registerBackLayer(
-  "remind-menu",
-  () => !!remindMenuEl,
-  () => closeRemindMenu()
+  "remind-sheet",
+  () => !remindSheetOverlay.classList.contains("hidden"),
+  () => closeRemindSheet()
+);
+registerBackLayer(
+  "wa-preview",
+  () => !waPreviewOverlay.classList.contains("hidden"),
+  () => closeWhatsAppPreview()
+);
+registerBackLayer(
+  "group-msg",
+  () => !groupMsgOverlay.classList.contains("hidden"),
+  () => closeGroupMsgEditor()
 );
 registerBackLayer(
   "fab-menu",

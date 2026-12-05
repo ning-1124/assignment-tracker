@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=30" />
+  <link rel="stylesheet" href="style.css?v=31" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -131,7 +131,7 @@
         </div>
       </section>
     </main>
-    <footer class="version-footer" id="version-footer">v30</footer>
+    <footer class="version-footer" id="version-footer">v31</footer>
   </div>
 
   <!-- Fixed bottom navigation: List | + | Calendar, equal thirds -->
@@ -341,12 +341,46 @@
       <div class="settings-group">
         <div class="settings-group-title">Reminders</div>
         <div class="settings-list">
+          <button type="button" id="group-msg-btn" class="settings-row"
+            title="Edit the message sent when you remind your group on WhatsApp">
+            <span class="settings-row-main">Group reminder message</span>
+            <span class="settings-row-value" aria-hidden="true">›</span>
+          </button>
           <button type="button" id="add-all-btn" class="settings-row settings-row-sub-row"
             title="Download one .ics file with every unfinished assignment due in the next 60 days">
             <span class="settings-row-main">📅 Add all deadlines to phone calendar</span>
             <span class="settings-row-value" aria-hidden="true">›</span>
             <span class="settings-row-sub">Your phone will remind you 1 day and 3 hours before.</span>
           </button>
+        </div>
+      </div>
+
+      <!-- ===== Group reminder message editor (from Settings > Reminders) ===== -->
+      <div class="modal-overlay hidden" id="group-msg-overlay">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="group-msg-title">
+          <div class="modal-head">
+            <h2 id="group-msg-title">Group reminder message</h2>
+            <button class="icon-btn" id="group-msg-close" aria-label="Close">✕</button>
+          </div>
+
+          <label>Language presets</label>
+          <div class="gm-preset-row" id="gm-preset-row">
+            <button type="button" class="gm-preset" data-lang="en">English</button>
+            <button type="button" class="gm-preset" data-lang="ms">Bahasa Melayu</button>
+            <button type="button" class="gm-preset" data-lang="zh">中文</button>
+          </div>
+
+          <label for="gm-text">Template</label>
+          <textarea id="gm-text" rows="4"></textarea>
+          <p class="gm-hint">Placeholders: {subject} {title} {due} {daysleft}</p>
+
+          <label>Live preview</label>
+          <div class="gm-preview" id="gm-preview"></div>
+
+          <div class="form-buttons">
+            <button type="button" id="gm-cancel" class="btn secondary">Cancel</button>
+            <button type="button" id="gm-save" class="btn primary">Save</button>
+          </div>
         </div>
       </div>
 
@@ -534,6 +568,22 @@
           <label for="plan-members">How many members?</label>
           <div class="plan-members-chips" id="plan-members-chips"></div>
         </div>
+
+        <div id="plan-more-row" class="plan-more-row hidden">
+          <label for="plan-more-input">Members (2 to 30)</label>
+          <div class="plan-more-row-input">
+            <input type="number" id="plan-more-input" min="2" max="30" step="1" placeholder="e.g. 12" />
+            <button type="button" id="plan-more-go" class="btn secondary">OK</button>
+          </div>
+        </div>
+
+        <div id="plan-names-row" class="plan-names-row hidden">
+          <label for="plan-names">Member names <span class="optional">(optional)</span></label>
+          <textarea id="plan-names" rows="3"
+            placeholder="One name per line, or separated by commas&#10;e.g. Aiman, Siti, Wei Ling"></textarea>
+          <p class="plan-names-hint">With names, the member count follows the names and the plan uses real names.</p>
+          <button type="button" id="plan-names-go" class="btn primary">Start planning</button>
+        </div>
       </div>
 
       <!-- Step 2: loading -->
@@ -575,7 +625,36 @@
     </div>
   </div>
 
-  <script src="app.js?v=30"></script>
+  <!-- ===== Remind bottom sheet (from the card's bell) ===== -->
+  <div class="modal-overlay hidden" id="remind-sheet-overlay">
+    <div class="modal remind-sheet" role="dialog" aria-modal="true" aria-labelledby="remind-sheet-title">
+      <div class="modal-head">
+        <h2 id="remind-sheet-title">Remind</h2>
+        <button class="icon-btn" id="remind-sheet-close" aria-label="Close">✕</button>
+      </div>
+      <div class="remind-sheet-sub" id="remind-sheet-sub"></div>
+      <div class="remind-sheet-options" id="remind-sheet-options"></div>
+    </div>
+  </div>
+
+  <!-- ===== WhatsApp message preview (edit once before opening WhatsApp) ===== -->
+  <div class="modal-overlay hidden" id="wa-preview-overlay">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="wa-preview-title">
+      <div class="modal-head">
+        <h2 id="wa-preview-title">Send to WhatsApp</h2>
+        <button class="icon-btn" id="wa-preview-close" aria-label="Close">✕</button>
+      </div>
+      <p class="wa-preview-note">Check the message — you can still edit it here.</p>
+      <label for="wa-preview-text" class="wa-preview-label">Message</label>
+      <textarea id="wa-preview-text" rows="5"></textarea>
+      <div class="form-buttons">
+        <button type="button" id="wa-preview-cancel" class="btn secondary">Cancel</button>
+        <button type="button" id="wa-preview-send" class="btn primary">Open WhatsApp</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=31"></script>
   <script>
     // Register the service worker so DueDue works offline and is installable.
     if ("serviceWorker" in navigator) {

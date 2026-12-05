@@ -5,11 +5,11 @@
    busting), so cache lookups ignore the query string: after a version
    bump the new URL still finds the freshly cached file. */
 
-const CACHE_NAME = "duedue-v30";
+const CACHE_NAME = "duedue-v31";
 const APP_SHELL = [
   "index.html",
-  "style.css?v=30",
-  "app.js?v=30",
+  "style.css?v=31",
+  "app.js?v=31",
   "manifest.json",
   "icons/icon-192.png",
   "icons/icon-512.png",

@@ -1,10 +1,9 @@
 // DueDue AI backend — Google Apps Script web app.
 //
-// CHANGED in v25: new "mode": "plan" ("Help me start" button). The app sends
-// the assignment (title, subject, due date, notes, summary, saved source
-// text) plus today's date and group size; the AI replies with a practical
-// outline, dated steps spread from today to 1 day before the due date, and a
-// task split for groups. max_tokens 2000.
+// CHANGED in v31: "mode": "plan" now accepts "member_names" (real names, used
+// in the task split instead of "Member 1, Member 2…"), and for groups bigger
+// than 8 members the AI may split them into small teams (e.g. Team A:
+// research, Team B: writing) while still listing every member.
 // AFTER EDITING THIS FILE you must copy it into
 // script.google.com and Deploy > Manage deployments > Edit (pencil) >
 // Version: New version > Deploy, so the web app serves the new code.
@@ -340,13 +339,42 @@ function semesterPrompt(today) {
 function planPrompt(payload, today) {
   var groupSize = parseInt(payload.group_size, 10);
   if (isNaN(groupSize) || groupSize < 1) groupSize = 1;
-  var groupLine =
-    groupSize > 1
-      ? "This is a GROUP assignment with " + groupSize + " members (Member 1 to Member " + groupSize + "). " +
+  var names = [];
+  if (payload.member_names && payload.member_names.length > 0) {
+    for (var i = 0; i < payload.member_names.length; i++) {
+      var nm = String(payload.member_names[i] || "").trim();
+      if (nm) names.push(nm);
+    }
+  }
+
+  var groupLine;
+  if (groupSize > 1) {
+    if (names.length > 0) {
+      groupLine =
+        "This is a GROUP assignment with " + names.length + " members: " + names.join(", ") + ". " +
+        "The 'split' array MUST have exactly " + names.length + " entries, one per member, " +
+        "using the member's REAL NAME in the 'member' field. " +
+        "Split the outline sections and tasks fairly between the members. " +
+        "Give every member a mix of writing and research work. ";
+    } else {
+      groupLine =
+        "This is a GROUP assignment with " + groupSize + " members (Member 1 to Member " + groupSize + "). " +
         "The 'split' array MUST have exactly " + groupSize + " entries, one per member. " +
         "Split the outline sections and tasks fairly between the members. " +
-        "Give every member a mix of writing and research work. "
-      : "This is an INDIVIDUAL assignment. Return an empty array for 'split'. ";
+        "Give every member a mix of writing and research work. ";
+    }
+    if (groupSize > 8) {
+      // Bigger groups: teams keep the split readable while every member stays listed
+      groupLine +=
+        "BIG GROUP RULE: this group has more than 8 members, so the AI MAY organize the split " +
+        "as small teams instead of one entry per member (e.g. Team A: research, Team B: writing). " +
+        "When using teams, put the team name and its members in 'member' like " +
+        "'Team A (Alice, Bob, Chan): research' or list every member with their team in their entry. " +
+        "Every member MUST still be listed exactly once somewhere in the 'split' array. ";
+    }
+  } else {
+    groupLine = "This is an INDIVIDUAL assignment. Return an empty array for 'split'. ";
+  }
 
   return (
     "You are a study planner for MALAYSIAN UNIVERSITY students (undergraduate, semester system). " +
