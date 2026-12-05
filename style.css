@@ -1,36 +1,14 @@
 /* ============================================================
-   THEME — calm, clean, premium.
-   Most things are quiet; only the important things stand out.
-   Hierarchy: 1) logo + today's date, 2) days-left numbers,
-   3) everything else (small grey text, thin light borders).
-   Change these values to re-skin the entire app.
+   THEME — two display styles over one layout.
+   Calm: quiet, light, current look (default). Bold: clearer,
+   higher contrast. Both styles share the exact same layout:
+   only the variables below (colors, borders, font weights,
+   stripe width, grid line strength) differ. <body> carries
+   theme-calm / theme-bold; the base values are the Calm ones.
    ============================================================ */
 :root {
-  /* Base */
-  --bg: #FFFFFF;
-  --text: #1A1A1A;
-  --muted: #8A8A8A;
-  --line: #ECECEC;
-  --border: 1px solid var(--line);
-  --radius: 14px;
-
-  /* Accents & status */
-  --accent: #FFD60A;        /* yellow: logo "Due", today, active nav dot, +, <=3-day label */
-  --accent-soft: #FFF3B0;   /* week pill */
-  --danger: #C62828;        /* overdue only */
-  --danger-soft: #FDECEC;
-  --green: #2F9E6B;         /* "All caught up" chip */
-  --green-soft: #E7F5EF;
-
-  /* Chip surfaces */
-  --chip-bg: #F4F4F4;
-  --chip-text: #555555;
-
   /* Typography */
   --font: "Space Grotesk", "Segoe UI", Arial, sans-serif;
-  --weight-normal: 400;
-  --weight-medium: 500;
-  --weight-bold: 700;
 
   /* Soft elevation for popups only (no hard shadows anywhere) */
   --shadow-soft: 0 12px 32px rgba(0, 0, 0, 0.12);
@@ -43,6 +21,108 @@
 
   /* Modal */
   --overlay: rgba(0, 0, 0, 0.32);
+
+  /* Accents & status (same in both styles) */
+  --accent: #FFD60A;        /* yellow: logo "Due", today, active nav dot, + */
+  --accent-soft: #FFF3B0;   /* week pill */
+  --danger: #C62828;        /* overdue only */
+  --danger-soft: #FDECEC;
+  --green: #2F9E6B;         /* "All caught up" chip */
+  --green-soft: #E7F5EF;
+  --warn: #FFD60A;          /* <=3-day days-left label */
+
+  /* Chip surfaces (same in both styles) */
+  --chip-bg: #F4F4F4;
+  --chip-text: #555555;
+}
+
+/* ---- CALM (default): light cards, thin borders, soft weights ---- */
+body.theme-calm,
+body {
+  /* Base */
+  --bg: #FFFFFF;
+  --text: #1A1A1A;
+  --muted: #8A8A8A;
+  --line: #ECECEC;
+  --border: 1px solid var(--line);
+  --radius: 14px;
+
+  /* Typography */
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-bold: 700;
+
+  /* Card: thin light border, 4px subject stripe */
+  --card-bg: #FFFFFF;
+  --card-border: 1px solid #ECECEC;
+  --card-pad-left: 15px;
+  --stripe-width: 4px;
+
+  /* Card text */
+  --card-code-weight: 500;
+  --card-title-weight: 500;
+  --card-date-color: #8A8A8A;
+  --card-notes-color: #9E9E9E;
+  --type-pill: none;
+
+  /* Days-left block */
+  --due-big-color: #1A1A1A;
+  --due-label-border: none;
+  --due-label-bg: transparent;
+  --due-label-color: #8A8A8A;
+
+  /* Calendar grid lines */
+  --cal-line: #EEEEEE;
+
+  /* Section titles */
+  --section-title-color: #8A8A8A;
+  --section-title-weight: 500;
+  --section-title-size: 0.72rem;
+  --section-overdue-color: var(--danger);
+}
+
+/* ---- BOLD: 1.5px black-bordered cards, heavier weights ---- */
+body.theme-bold {
+  /* Base */
+  --bg: #FFFFFF;
+  --text: #1A1A1A;
+  --muted: #8A8A8A;
+  --line: #ECECEC;
+  --border: 1px solid var(--line);
+  --radius: 14px;
+
+  /* Typography */
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-bold: 700;
+
+  /* Card: strong 1.5px border, 5px subject stripe */
+  --card-bg: #FFFFFF;
+  --card-border: 1.5px solid #1A1A1A;
+  --card-pad-left: 16px;
+  --stripe-width: 5px;
+
+  /* Card text: bold black code + title */
+  --card-code-weight: 700;
+  --card-title-weight: 700;
+  --card-date-color: #555555;
+  --card-notes-color: #777777;
+  --type-pill: 1px solid #1A1A1A;
+
+  /* Days-left block: 28px bold number, solid label under it */
+  --due-big-color: #1A1A1A;
+  --due-label-border: 1px solid #1A1A1A;
+  --due-label-bg: #FFFFFF;
+  --due-label-color: #1A1A1A;
+
+  /* Calendar grid lines: darker */
+  --cal-line: #CFCFCF;
+
+  /* Section titles: bolder, darker */
+  --section-title-color: #1A1A1A;
+  --section-title-weight: 700;
+  --section-title-size: 0.74rem;
+  --section-overdue-color: #C62828;
 }
 
 * {
@@ -448,17 +528,17 @@ main {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  font-size: 0.72rem;
-  font-weight: var(--weight-bold);
+  font-size: var(--section-title-size);
+  font-weight: var(--section-title-weight);
   text-transform: uppercase;
   letter-spacing: 1.4px;
-  color: #444444;
+  color: var(--section-title-color);
   margin: 0 0 10px;
   font-family: inherit;
 }
 
 .group-title .count {
-  color: #555555;
+  color: var(--card-date-color);
   font-weight: var(--weight-normal);
   letter-spacing: 0.5px;
 }
@@ -472,7 +552,7 @@ main {
 /* OVERDUE section: red title + count */
 .group-overdue .group-title,
 .group-overdue .group-title .count {
-  color: var(--danger);
+  color: var(--section-overdue-color);
 }
 
 .group-toggle {
@@ -498,15 +578,16 @@ main {
   gap: 8px;
 }
 
-/* ---- Compact cards: bold outlined card, expandable ---- */
-/* White card, strong 1.5px border, 5px colored stripe on the left edge
-   (red = overdue, yellow #FFD60A = 3 days or less). */
+/* ---- Compact cards: expandable ---- */
+/* White card with a colored stripe on the left edge in the SUBJECT color
+   (set inline per card). Border, stripe width and font weights come from
+   the display-style variables. Urgency shows only in the days-left label. */
 .item {
   position: relative;
-  background: #FFFFFF;
-  border: 1.5px solid #1A1A1A;
+  background: var(--card-bg);
+  border: var(--card-border);
   border-radius: var(--radius);
-  padding: 12px 14px 12px 17px;
+  padding: 12px 14px 12px var(--card-pad-left);
   display: flex;
   gap: 12px;
   align-items: center;
@@ -521,16 +602,8 @@ main {
   left: 0;
   top: 0;
   bottom: 0;
-  width: 5px;
-  background: transparent;
-}
-
-.item.due-red::before {
-  background: var(--danger);
-}
-
-.item.due-soon::before {
-  background: #FFD60A;
+  width: var(--stripe-width);
+  background: var(--stripe-color, transparent);
 }
 
 .item:hover {
@@ -586,7 +659,7 @@ main {
 
 .item-subject {
   font-size: 0.75rem;
-  font-weight: var(--weight-bold);
+  font-weight: var(--card-code-weight);
   color: var(--text);
   letter-spacing: 0.2px;
 }
@@ -597,7 +670,7 @@ main {
   color: var(--text);
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  border: 1px solid #1A1A1A;
+  border: var(--type-pill);
   border-radius: 999px;
   padding: 1px 7px;
   white-space: nowrap;
@@ -606,7 +679,7 @@ main {
 
 /* Bold black title, max 2 lines */
 .item-title {
-  font-weight: var(--weight-bold);
+  font-weight: var(--card-title-weight);
   font-size: 0.95rem;
   margin-top: 4px;
   line-height: 1.25;
@@ -620,7 +693,7 @@ main {
 /* Due date + time in dark grey under the title, shown on collapsed cards */
 .item-when {
   font-size: 0.73rem;
-  color: #555555;
+  color: var(--card-date-color);
   margin-top: 3px;
   white-space: nowrap;
   overflow: hidden;
@@ -630,7 +703,7 @@ main {
 /* Notes preview: one grey line with "…" on collapsed cards */
 .item-notes-preview {
   font-size: 0.73rem;
-  color: #777777;
+  color: var(--card-notes-color);
   margin-top: 2px;
   white-space: nowrap;
   overflow: hidden;
@@ -697,7 +770,7 @@ main {
   justify-content: center;
   width: 32px;
   height: 32px;
-  border: 1px solid #1A1A1A;
+  border: var(--type-pill);
   border-radius: 9px;
   background: #FFFFFF;
   color: var(--text);
@@ -752,7 +825,7 @@ main {
   font-size: 28px;
   font-weight: var(--weight-bold);
   line-height: 1;
-  color: var(--text);
+  color: var(--due-big-color);
 }
 
 .due-label {
@@ -762,14 +835,13 @@ main {
   white-space: nowrap;
   border-radius: 6px;
   padding: 2px 6px;
-  background: #FFFFFF;
-  border: 1px solid #1A1A1A;
-  color: #1A1A1A;
+  background: var(--due-label-bg);
+  border: var(--due-label-border);
+  color: var(--due-label-color);
 }
 
 /* Overdue: red label with white text */
-.due-red .due-big,
-.due-red .due-label {
+.due-red .due-big {
   color: var(--danger);
 }
 
@@ -781,7 +853,7 @@ main {
 
 /* <= 3 days left: yellow label with black text */
 .due-soon .due-label {
-  background: #FFD60A;
+  background: var(--warn);
   border-color: #1A1A1A;
   color: #1A1A1A;
 }
@@ -799,7 +871,7 @@ main {
 
 /* "Copy for WhatsApp" text button on the expanded card's step list */
 .card-copy-btn {
-  border: 1px solid #1A1A1A;
+  border: var(--type-pill);
   border-radius: 999px;
   background: #FFFFFF;
   cursor: pointer;
@@ -1215,13 +1287,13 @@ textarea:focus {
    lines never double up). The week-number cell has NO box: just tiny grey
    text, so it gets no borders. The weekday header adds the top line. */
 .cal-weekdays > * {
-  border-bottom: 1px solid #EEEEEE;
+  border-bottom: 1px solid var(--cal-line);
   padding-bottom: 4px;
 }
 
 .cal-day {
-  border-right: 1px solid #EEEEEE;
-  border-bottom: 1px solid #EEEEEE;
+  border-right: 1px solid var(--cal-line);
+  border-bottom: 1px solid var(--cal-line);
 }
 
 /* Week number: tiny light-grey text ("W14") at the left of each week row,
@@ -1660,6 +1732,117 @@ textarea:focus {
   border: var(--border);
   border-radius: var(--radius);
   overflow: hidden;
+}
+
+/* ---- Appearance: Calm / Bold preview cards ---- */
+/* Two small previews side by side; the whole card taps. The mini card inside
+   each preview draws with plain colors (not the theme variables) so it always
+   shows ITS OWN style, whatever the current theme is. */
+.appearance-row {
+  display: flex;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.appearance-option {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #FFFFFF;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: center;
+}
+
+.appearance-option:hover {
+  border-color: #D6D6D6;
+  background: #FCFCFC;
+}
+
+.appearance-option.selected {
+  border-color: var(--text);
+  box-shadow: 0 0 0 1px var(--text);
+}
+
+/* The mini card preview: stripe + two text lines + a right number block */
+.appearance-preview {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 6px 6px 9px;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.appearance-preview-line {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: #1A1A1A;
+}
+
+.appearance-preview-line + .appearance-preview-line {
+  height: 3px;
+  background: #BDBDBD;
+}
+
+.appearance-preview-num {
+  font-size: 0.85rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+/* Calm preview: light card, thin border, medium number */
+.appearance-preview.calm-preview {
+  border: 1px solid #ECECEC;
+}
+
+.calm-preview .appearance-preview-num {
+  font-weight: var(--weight-medium);
+  color: #1A1A1A;
+}
+
+/* Bold preview: black border, bold number */
+.appearance-preview.bold-preview {
+  border: 1.5px solid #1A1A1A;
+}
+
+.bold-preview .appearance-preview-num {
+  font-weight: var(--weight-bold);
+  color: #1A1A1A;
+}
+
+.appearance-preview-stripe {
+  align-self: stretch;
+  flex-shrink: 0;
+  width: 4px;
+  border-radius: 2px;
+  background: #06B6D4;
+}
+
+.bold-preview .appearance-preview-stripe {
+  width: 5px;
+}
+
+.appearance-name {
+  font-size: 0.8rem;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+.appearance-option.selected .appearance-name {
+  font-weight: var(--weight-bold);
+}
+
+.appearance-sub {
+  font-size: 0.66rem;
+  color: var(--muted);
 }
 
 /* One row: label left, value + "›" right; tapping opens its inline editor */

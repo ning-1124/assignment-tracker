@@ -159,6 +159,39 @@ const emptyAiBtn = document.getElementById("empty-ai-btn");
 const emptyTypeBtn = document.getElementById("empty-type-btn");
 const emptySemesterLink = document.getElementById("empty-semester-link");
 
+// ---------- Display style (Settings > Appearance) ----------
+// Two looks over one layout: Calm (light, default) and Bold (higher
+// contrast). The choice lives in localStorage and only swaps the
+// theme-calm / theme-bold class on <body>, which switches the CSS
+// variables (colors, borders, font weights, stripe width).
+const THEME_KEY = "assignmentTrackerTheme";
+
+function loadTheme() {
+  const t = localStorage.getItem(THEME_KEY);
+  return t === "bold" ? "bold" : "calm";
+}
+
+function applyTheme(theme) {
+  document.body.classList.toggle("theme-bold", theme === "bold");
+  document.body.classList.toggle("theme-calm", theme !== "bold");
+  document.querySelectorAll(".appearance-option").forEach((btn) => {
+    const on = btn.dataset.style === theme;
+    btn.classList.toggle("selected", on);
+    btn.setAttribute("aria-pressed", String(on));
+  });
+}
+
+function setTheme(theme) {
+  localStorage.setItem(THEME_KEY, theme);
+  applyTheme(theme); // instant: same layout, only variables change
+}
+
+document.querySelectorAll(".appearance-option").forEach((btn) => {
+  btn.addEventListener("click", () => setTheme(btn.dataset.style));
+});
+
+applyTheme(loadTheme());
+
 // ---------- Subject colors ----------
 // 10 distinct colors in rainbow order. Each new subject gets the next unused
 // color; colors only repeat once all 10 are taken. The subject->color map
@@ -782,14 +815,18 @@ function createIconSvg(name) {
 // ---------- Compact card ----------
 // Collapsed: ONE compact row — top: color square + bold subject code + type
 // pill; bold title (max 2 lines); due date/time; one line of notes | days-left
-// number (28px) with a solid label | check circle far right. A 5px left stripe
-// is red when overdue, yellow when 3 days or less. Tapping the card expands
-// full notes, steps, Remind (bell), Edit and Delete.
+// number (28px) with a solid label | check circle far right. A colored stripe
+// on the left edge always shows the SUBJECT color; urgency (overdue / 3 days
+// or less) shows only in the days-left label. Tapping the card expands full
+// notes, steps, Remind (bell), Edit and Delete.
 function createCard(item) {
   const li = document.createElement("li");
   li.className = "item";
 
-  // Left stripe: red if overdue, yellow if 3 days or less
+  // Left stripe in the subject's color
+  li.style.setProperty("--stripe-color", subjectColor(item.subject));
+
+  // Urgency classes drive ONLY the days-left label colors
   const dueMs = getDue(item) - Date.now();
   if (!item.done && dueMs < 0) li.classList.add("due-red");
   else if (!item.done && dueMs <= 3 * 24 * 60 * 60 * 1000) li.classList.add("due-soon");
