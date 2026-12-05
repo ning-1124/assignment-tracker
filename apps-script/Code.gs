@@ -1,5 +1,11 @@
 // DueDue AI backend — Google Apps Script web app.
 //
+// CHANGED in v24: "mode": "semester" now returns EVERY semester found as
+// {"semesters":[{"name","week1_start","break_start","break_weeks",
+// "teaching_weeks"}]}. AFTER EDITING THIS FILE you must copy it into
+// script.google.com and Deploy > Manage deployments > Edit (pencil) >
+// Version: New version > Deploy, so the web app serves the new code.
+//
 // Setup (copy this file into script.google.com):
 //   1. Deploy > New deployment > Web app. Execute as: Me. Access: Anyone.
 //   2. Copy the /exec URL into AI_URL at the top of app.js.
@@ -47,6 +53,7 @@ function doPost(e) {
       var converted = convertFileToText(payload);
       if (converted.error) return jsonOut({ error: converted.error });
       body = buildTextBody(converted.text, today, payload.semester);
+      return askIlmu(body, apiKey, converted.text);
     } else {
       // Plain pasted text / browser-extracted text (PDF, docx, pptx)
       var text = (payload.text || "").toString();
@@ -267,33 +274,52 @@ function systemPrompt(semester) {
     "Ignore public holidays and general dates. " +
     "Today's date is given to you; convert relative dates like 'next Friday' or 'tomorrow' " +
     "to real dates in YYYY-MM-DD format. " +
+    "CHAT ORDER RULE: when the text is a chat or message thread, later messages override earlier ones. " +
+    "If a deadline is moved, extended or rescheduled (e.g. 'I'll consider submissions in week 10'), " +
+    "use the NEW date as due_date and put the old date at the start of notes, " +
+    "like 'Originally 30 Nov. ...' Only output the deadline once, with the final (latest) date. " +
     semesterRule(semester) +
     "Estimate Week N dates as the Monday of that week unless the text gives a specific day. " +
-    "Reply ONLY with a JSON array, no other text, in this exact shape: " +
-    '[{"subject":"","title":"","type":"assignment|test|quiz|presentation|event","due_date":"YYYY-MM-DD","due_time":"HH:MM or null","notes":""}] ' +
+    "ALSO write a short summary of what the file or message asks for: 3 to 5 bullet points, " +
+    "max 60 words total, in the SAME LANGUAGE as the source text (Malay text -> Malay bullets). " +
+    "Each bullet is one short sentence about what is required, where or when to submit, or other key instructions. " +
+    "Reply ONLY with a JSON object, no other text, in this exact shape: " +
+    '{"summary":["","",""],"deadlines":[{"subject":"","title":"","type":"assignment|test|quiz|presentation|event","due_date":"YYYY-MM-DD","due_time":"HH:MM or null","notes":""}]} ' +
     "Use the subject code when the text has one. " +
     "title: max 6 words. " +
     "notes: max 15 words, only the most useful info (weight %, format, where to submit). " +
-    "If nothing is found, reply []."
+    'If no deadlines are found, use an empty array for "deadlines". ' +
+    "If the text is empty or has no instructions at all, use an empty array for summary too."
   );
 }
 
 // ---------- "semester" mode: read an academic calendar ----------
-// Finds the Week 1 start date and mid-semester break in an uploaded academic
-// calendar (PDF text, page images or a photo) and returns only:
-// {"week1_start":"YYYY-MM-DD","break_start":"YYYY-MM-DD","break_weeks":1}
+// Finds EVERY semester in an uploaded academic calendar (PDF text, page
+// images or a photo) and returns them all as an array:
+// [{"name":"","week1_start":"YYYY-MM-DD","break_start":"YYYY-MM-DD or null","break_weeks":1,"teaching_weeks":14}]
+// The app shows "Which semester are you in?" and the user taps theirs.
 
-function semesterPrompt() {
+function semesterPrompt(today) {
   return (
-    "You read university academic calendars. " +
-    "Find the start of the semester and the mid-semester break. " +
-    "Week 1 start: the Monday when teaching begins (Week 1 / Minggu 1), as YYYY-MM-DD. " +
-    "Break start: the Monday the mid-semester break begins (cuti pertengahan semester), " +
-    "as YYYY-MM-DD, or an empty string if there is no break. " +
-    "Break weeks: how many weeks the break lasts (usually 1). " +
+    "You read university academic calendars (takwim akademik). " +
+    "Find EVERY semester in the calendar (semester 1, semester 2, etc. — each session/year). " +
+    "TODAY'S DATE IS " + today + ". " +
+    "YEAR RULE (very important): copy the EXACT year written in the document. " +
+    "If a date is written as day/month without a year, use the year written next to it " +
+    "in the document. NEVER guess a year, NEVER use today's year, NEVER change the year " +
+    "to be closer to today. A calendar from 2025/2016 written with 2025 dates must stay 2025. " +
+    "For each semester give: " +
+    "name: short label like 'Semester 1 2026/27' exactly as the calendar names it. " +
+    "week1_start: the Monday when teaching begins (Week 1 / Minggu 1), as YYYY-MM-DD. " +
+    "break_start: the Monday the mid-semester break begins (cuti pertengahan semester), " +
+    "as YYYY-MM-DD, or null if that semester has no break. " +
+    "break_weeks: how many weeks the break lasts (usually 1). " +
+    "teaching_weeks: how many teaching weeks that semester has (count them in the calendar; " +
+    "use 14 if the calendar doesn't say). " +
     "Ignore finals week, registration and holidays that are not the mid-semester break. " +
-    "Reply ONLY with a JSON object, no other text, in this exact shape: " +
-    '{"week1_start":"YYYY-MM-DD","break_start":"YYYY-MM-DD","break_weeks":1}'
+    "Order the array as the calendar lists the semesters. " +
+    "Reply ONLY with a JSON array, no other text, in this exact shape: " +
+    '[{"name":"Semester 1 2026/27","week1_start":"YYYY-MM-DD","break_start":"YYYY-MM-DD or null","break_weeks":1,"teaching_weeks":14}]'
   );
 }
 
@@ -322,13 +348,13 @@ function askIlmuSemester(payload, today, apiKey) {
 
   content.push({
     type: "text",
-    text: "Today's date is " + today + ".\n\nFind the semester dates in this academic calendar."
+    text: "Today's date is " + today + ".\n\nFind every semester in this academic calendar."
   });
 
   var request = {
     model: ILMU_MODEL,
-    max_tokens: 1000,
-    system: semesterPrompt(),
+    max_tokens: 2000,
+    system: semesterPrompt(today),
     messages: [{ role: "user", content: content }]
   };
 
@@ -368,23 +394,55 @@ function askIlmuSemester(payload, today, apiKey) {
     return jsonOut({ error: "Couldn't find the semester dates in that calendar." });
   }
 
-  var week1 = (result.week1_start || "").toString();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(week1)) {
+  // Accept a bare array, a {semesters:[...]} object, or a single legacy
+  // {week1_start,...} object — all normalized to the semesters array.
+  var semesters;
+  if (Array.isArray(result)) {
+    semesters = result;
+  } else if (result && Array.isArray(result.semesters)) {
+    semesters = result.semesters;
+  } else if (result && result.week1_start) {
+    semesters = [result];
+  } else {
     return jsonOut({ error: "Couldn't find the semester dates in that calendar." });
   }
 
-  var breakStart = (result.break_start || "").toString();
-  var breakWeeks = parseInt(result.break_weeks, 10);
-  if (isNaN(breakWeeks) || breakWeeks < 0) breakWeeks = 1;
+  // Keep only entries with a valid week1_start; normalize the rest of the fields
+  var out = [];
+  for (var s = 0; s < semesters.length && out.length < 10; s++) {
+    var sem = semesters[s];
+    if (!sem) continue;
+    var week1 = (sem.week1_start || "").toString();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(week1)) continue;
 
-  return jsonOut({
-    week1_start: week1,
-    break_start: breakStart,
-    break_weeks: breakWeeks
-  });
+    var breakStart = (sem.break_start || "").toString();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(breakStart)) breakStart = ""; // null -> no break
+
+    var breakWeeks = parseInt(sem.break_weeks, 10);
+    if (isNaN(breakWeeks) || breakWeeks < 1) breakWeeks = 1;
+
+    var teachingWeeks = parseInt(sem.teaching_weeks, 10);
+    if (isNaN(teachingWeeks) || teachingWeeks < 1) teachingWeeks = 14;
+
+    out.push({
+      name: (sem.name || "").toString().slice(0, 60),
+      week1_start: week1,
+      break_start: breakStart,
+      break_weeks: breakWeeks,
+      teaching_weeks: teachingWeeks
+    });
+  }
+
+  if (out.length === 0) {
+    return jsonOut({ error: "Couldn't find the semester dates in that calendar." });
+  }
+
+  return jsonOut({ semesters: out });
 }
 
-function askIlmu(body, apiKey) {
+// sourceText: the file's extracted text, sent back so the app can save it
+// with each deadline (optional; omit for images).
+function askIlmu(body, apiKey, sourceText) {
   var response = UrlFetchApp.fetch(ILMU_API_URL, {
     method: "post",
     contentType: "application/json",
@@ -418,12 +476,27 @@ function askIlmu(body, apiKey) {
     cleaned = cleaned.replace(/```[a-zA-Z]*\s*/g, "").replace(/```/g, "").trim();
   }
 
-  var deadlines = JSON.parse(cleaned);
-  if (!Array.isArray(deadlines)) {
+  var result = JSON.parse(cleaned);
+
+  // New reply shape: {"summary":[...], "deadlines":[...]}.
+  // Old deployments / occasional model drift: a plain deadlines array, still
+  // accepted so the app never breaks.
+  var out;
+  if (Array.isArray(result)) {
+    out = { summary: [], deadlines: result };
+  } else if (result && Array.isArray(result.deadlines)) {
+    out = { summary: Array.isArray(result.summary) ? result.summary : [], deadlines: result.deadlines };
+  } else {
     return jsonOut({ error: "Unexpected AI reply format." });
   }
 
-  return jsonOut(deadlines);
+  // Text extracted server-side: pass it back so the app can save the source
+  // with each deadline (capped to keep the reply small).
+  if (sourceText) {
+    out.source_text = sourceText.substring(0, 15000);
+  }
+
+  return jsonOut(out);
 }
 
 function jsonOut(data) {
