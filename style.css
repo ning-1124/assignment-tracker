@@ -1136,13 +1136,7 @@ textarea:focus {
   gap: 8px;
 }
 
-/* ---- Settings popup: subjects tab (colors + renaming) ---- */
-.sem-subjects-sub {
-  font-size: 0.72rem;
-  color: var(--muted);
-  margin: 0 0 10px;
-}
-
+/* ---- Settings popup: subjects section (colors + renaming) ---- */
 .sem-subjects-empty {
   font-size: 0.8rem;
   color: var(--muted);
@@ -1160,7 +1154,7 @@ textarea:focus {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 11px 14px;
   border: var(--border);
   border-radius: 12px;
   background: #FFFFFF;
@@ -1368,58 +1362,132 @@ textarea:focus {
   word-break: break-all;
 }
 
-/* ---- Settings popup: 3 tabs ---- */
-/* Segmented control: one soft grey pill, the active tab a white raised chip */
-.settings-tabs {
-  display: flex;
-  gap: 2px;
-  background: var(--chip-bg);
-  border-radius: 999px;
-  padding: 3px;
-  margin: 4px 0 14px;
+/* ---- Settings popup: phone-style grouped list ---- */
+/* Section: "SEMESTER" title + white rounded card containing the rows */
+.settings-group {
+  margin-top: 18px;
 }
 
-.settings-tab {
-  position: relative;
-  flex: 1;
+.settings-group-title {
+  font-size: 0.68rem;
+  font-weight: var(--weight-medium);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 0 0 7px 14px;
+}
+
+.settings-list {
+  background: #FFFFFF;
+  border: var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+/* One row: label left, value + "›" right; tapping opens its inline editor */
+.settings-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 14px;
   border: none;
   background: none;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.settings-row + .settings-row,
+.settings-row + .settings-editor,
+.settings-editor + .settings-row {
+  border-top: 1px solid #F4F4F4;
+}
+
+.settings-row:hover {
+  background: #FCFCFC;
+}
+
+.settings-row-main {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.85rem;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+.settings-row-value {
+  font-size: 0.8rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Reminders row: the grey helper line spans under the main label */
+.settings-row-sub-row {
+  flex-wrap: wrap;
+}
+
+.settings-row-sub {
+  flex-basis: 100%;
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-weight: var(--weight-normal);
+}
+
+/* Inline editor that unfolds under its row */
+.settings-editor {
+  padding: 4px 14px 14px;
+  border-top: 1px solid #F4F4F4;
+  background: #FCFCFC;
+}
+
+.settings-editor label {
+  margin: 10px 0 5px;
+}
+
+/* Error / note line under the upload card */
+.settings-error {
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+/* "Done" button at the bottom of an editor */
+.sem-editor-done {
+  margin-top: 12px;
+  border: none;
   border-radius: 999px;
-  padding: 7px 4px;
+  background: var(--chip-bg);
+  color: var(--chip-text);
+  padding: 8px 18px;
   font-family: inherit;
   font-size: 0.78rem;
   font-weight: var(--weight-medium);
-  color: var(--chip-text);
   cursor: pointer;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
 }
 
-.settings-tab:hover {
+.sem-editor-done:hover {
+  background: #EAEAEA;
   color: var(--text);
 }
 
-.settings-tab.active {
-  background: #FFFFFF;
+/* "Clear" (break editor): quiet grey text button */
+.sem-clear-btn {
+  margin: 12px 0 0;
+  border: none;
+  background: none;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.sem-clear-btn:hover {
   color: var(--text);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.09);
-}
-
-/* First-time guide: unseen tabs get a small yellow dot */
-.settings-tab-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--accent);
-  border: 1px solid rgba(0, 0, 0, 0.14);
-  margin-right: 5px;
-  flex-shrink: 0;
-}
-
-.settings-tab.active .settings-tab-dot {
-  display: none; /* the user is looking at this tab right now */
+  background: var(--chip-bg);
 }
 
 /* "Set your semester": small grey link in the header, replaces the week pill */
@@ -1473,11 +1541,83 @@ textarea:focus {
   min-width: 0;
 }
 
-/* "or enter dates": quiet grey divider text under the upload card */
-.sem-manual-note {
-  margin: 14px 0 0;
-  font-size: 0.72rem;
+/* ---- Saved toast + app tour ---- */
+/* Small "Saved" pill: floats above the bottom nav, fades out */
+.saved-toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(104px + env(safe-area-inset-bottom));
+  z-index: 200;
+  background: var(--text);
+  color: #FFFFFF;
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 0.8rem;
+  font-weight: var(--weight-medium);
+  box-shadow: var(--shadow-soft);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.saved-toast.saved-toast-out {
+  opacity: 0;
+  transform: translateX(-50%) translateY(6px);
+}
+
+/* Tour: dark overlay with a punched-out ring + a small step card */
+.tour-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.tour-ring {
+  position: absolute;
+  border-radius: 16px;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55);
+  border: 2px solid var(--accent);
+  pointer-events: none;
+}
+
+.tour-card {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(320px, calc(100vw - 32px));
+  background: #FFFFFF;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-soft);
+  padding: 14px 16px;
+}
+
+.tour-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.tour-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.tour-card p {
+  margin: 8px 0;
+  font-size: 0.82rem;
   color: var(--muted);
+  line-height: 1.45;
+}
+
+.tour-progress {
+  font-size: 0.7rem;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.tour-card .btn.primary {
+  width: 100%;
 }
 
 /* "Has mid-semester break" switch */
@@ -1486,7 +1626,7 @@ textarea:focus {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 16px;
+  margin-top: 10px;
 }
 
 .sem-switch-row label {
@@ -1604,71 +1744,6 @@ input.sem-date-warn {
 .sem-picker-sub {
   font-size: 0.72rem;
   color: var(--muted);
-}
-
-/* Reminders tab: the add-all row with its one-line description */
-.sem-remind-row {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  border: var(--border);
-  border-radius: 12px;
-  background: #FFFFFF;
-  padding: 12px 14px;
-  font-family: inherit;
-  cursor: pointer;
-  text-align: left;
-}
-
-.sem-remind-row:hover {
-  border-color: #DEDEDE;
-  background: #FCFCFC;
-}
-
-.sem-remind-main {
-  font-size: 0.85rem;
-  font-weight: var(--weight-medium);
-  color: var(--text);
-}
-
-.sem-remind-sub {
-  font-size: 0.72rem;
-  color: var(--muted);
-}
-
-/* AI-read semester result: the dates shown before saving */
-.sem-result-box {
-  border: var(--border);
-  border-radius: var(--radius);
-  padding: 12px 14px;
-  margin-bottom: 6px;
-  background: #FFFFFF;
-  font-size: 0.85rem;
-}
-
-.sem-result-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 4px 0;
-}
-
-.sem-result-row + .sem-result-row {
-  border-top: 1px solid #F4F4F4;
-}
-
-.sem-result-label {
-  color: var(--muted);
-  font-weight: var(--weight-normal);
-  font-size: 0.78rem;
-  white-space: nowrap;
-}
-
-.sem-result-value {
-  font-weight: var(--weight-medium);
-  text-align: right;
-  word-break: break-all;
 }
 
 /* Note under the review message (e.g. "PDF was too long...") */

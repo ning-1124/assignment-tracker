@@ -102,47 +102,52 @@ const calComingUpList = document.getElementById("cal-coming-up-list");
 const calComingUpEmpty = document.getElementById("cal-coming-up-empty");
 const addAllBtn = document.getElementById("add-all-btn");
 
-// Settings popup elements (Semester | Subjects | Reminders tabs)
+// Settings popup elements (phone-style grouped list)
 const semesterBtn = document.getElementById("semester-btn");
 const setSemesterLink = document.getElementById("set-semester-link");
 const semesterModalOverlay = document.getElementById("semester-modal-overlay");
 const semesterModalClose = document.getElementById("semester-modal-close");
-const semesterForm = document.getElementById("semester-form");
-const semesterSaveBtn = document.getElementById("semester-save-btn");
-const semesterCancelBtn = document.getElementById("semester-cancel-btn");
-const settingsTabs = {
-  semester: document.getElementById("settings-tab-semester"),
-  subjects: document.getElementById("settings-tab-subjects"),
-  reminders: document.getElementById("settings-tab-reminders"),
-};
-const settingsPanels = {
-  semester: document.getElementById("settings-panel-semester"),
-  subjects: document.getElementById("settings-panel-subjects"),
-  reminders: document.getElementById("settings-panel-reminders"),
-};
-const settingsTabDots = {
-  semester: document.getElementById("settings-tab-dot-semester"),
-  subjects: document.getElementById("settings-tab-dot-subjects"),
-  reminders: document.getElementById("settings-tab-dot-reminders"),
-};
 const headerDateSep = document.getElementById("header-date-sep");
-const semWeek1Input = document.getElementById("sem-week1");
-const semHasBreakBtn = document.getElementById("sem-has-break");
-const semBreakFields = document.getElementById("sem-break-fields");
-const semBreakInput = document.getElementById("sem-break");
-const semBreakWeeksInput = document.getElementById("sem-break-weeks");
-const semTeachingWeeksInput = document.getElementById("sem-teaching-weeks");
-const semYearWarning = document.getElementById("sem-year-warning");
 const semResetBtn = document.getElementById("sem-reset-btn");
 const semUploadBtn = document.getElementById("sem-upload-btn");
 const semUploadInput = document.getElementById("sem-upload-input");
 const semStepLoading = document.getElementById("sem-step-loading");
 const semStepPicker = document.getElementById("sem-step-picker");
 const semPickerList = document.getElementById("sem-picker-list");
-const semStepResult = document.getElementById("sem-step-result");
 const semLoadingText = document.getElementById("sem-loading-text");
-const semResultMsg = document.getElementById("sem-result-msg");
-const semResultBox = document.getElementById("sem-result-box");
+const semErrorMsg = document.getElementById("sem-error-msg");
+const replayTourBtn = document.getElementById("replay-tour-btn");
+
+// Semester rows + inline editors (tap a row to open its editor)
+const semRows = {
+  week1: document.getElementById("sem-row-week1"),
+  break: document.getElementById("sem-row-break"),
+  teaching: document.getElementById("sem-row-teaching"),
+};
+const semEditors = {
+  week1: document.getElementById("sem-editor-week1"),
+  break: document.getElementById("sem-editor-break"),
+  teaching: document.getElementById("sem-editor-teaching"),
+};
+const semWeek1Input = document.getElementById("sem-week1-input");
+const semHasBreakBtn = document.getElementById("sem-has-break");
+const semBreakFields = document.getElementById("sem-break-fields");
+const semBreakInput = document.getElementById("sem-break-input");
+const semBreakWeeksInput = document.getElementById("sem-break-weeks-input");
+const semBreakClearBtn = document.getElementById("sem-break-clear");
+const semTeachingWeeksInput = document.getElementById("sem-teaching-weeks-input");
+const semYearWarning = document.getElementById("sem-year-warning");
+const savedToast = document.getElementById("saved-toast");
+
+// App tour elements
+const tourOverlay = document.getElementById("tour-overlay");
+const tourRing = document.getElementById("tour-ring");
+const tourCard = document.getElementById("tour-card");
+const tourTitle = document.getElementById("tour-title");
+const tourText = document.getElementById("tour-text");
+const tourProgress = document.getElementById("tour-progress");
+const tourNext = document.getElementById("tour-next");
+const tourSkip = document.getElementById("tour-skip");
 
 // ---------- Subject colors ----------
 // 10 distinct colors in rainbow order. Each new subject gets the next unused
@@ -271,7 +276,7 @@ function saveUiState() {
 // its length in weeks, the break is not counted as a teaching week) and the
 // total number of teaching weeks. Saved in localStorage.
 const SEMESTER_KEY = "assignmentTrackerSemester";
-const SEMESTER_SEEN_KEY = "assignmentTrackerSemesterSeen"; // first-time guide: seen tabs
+const SEMESTER_SEEN_KEY = "assignmentTrackerSemesterSeen"; // semester saved at least once
 const DEFAULT_TEACHING_WEEKS = 14;
 
 function loadSemester() {
@@ -300,12 +305,6 @@ function saveSemester(sem) {
 }
 
 let semester = loadSemester();
-
-// First-time setup: true until the semester has been saved once. The Save
-// button then says "Next →" on the first two tabs so the user sees all 3.
-function semesterEverSaved() {
-  return localStorage.getItem(SEMESTER_SEEN_KEY) === "1";
-}
 
 // "Week 9" / "Mid-sem break" for the given day; null = outside the semester
 // or no semester saved. Teaching weeks count from the Week 1 Monday; the
@@ -1202,6 +1201,7 @@ document.addEventListener("keydown", (e) => {
   if (!modalOverlay.classList.contains("hidden")) closeModal();
   if (!aiModalOverlay.classList.contains("hidden")) closeAiModal();
   if (!planModalOverlay.classList.contains("hidden")) closePlanModal();
+  if (tourStep !== -1) endTour();
   if (!semesterModalOverlay.classList.contains("hidden")) closeSemesterModal();
   closeFabMenu();
 });
@@ -1297,27 +1297,18 @@ function showAiStep(step) {
   aiStepReview.classList.toggle("hidden", step !== "review");
 }
 
-// ---------- Settings popup (Semester | Subjects | Reminders) ----------
-// Which tab is open ("semester" | "subjects" | "reminders")
-let settingsTab = "semester";
-// First-time guide: active while the popup session started with no saved
-// semester. The bottom button then says "Next →" until Reminders is reached.
-let guideActive = false;
-// Tabs already viewed during the guide (drives the yellow dots)
-let guideSeenTabs = { semester: true };
-
-function openSemesterModal(tab) {
+// ---------- Settings popup (phone-style grouped list) ----------
+// SEMESTER rows update instantly (no Save button): every change is saved to
+// localStorage right away, followed by a small "Saved" pill. Tapping a row
+// toggles its inline editor.
+function openSemesterModal() {
   semesterModalOverlay.classList.remove("hidden");
   document.body.style.overflow = "hidden";
-  guideActive = !semesterEverSaved();
-  guideSeenTabs = { semester: true };
-  switchSettingsTab(tab || "semester", { countAsSeen: false });
-  fillSemesterFields();
   hideSemLoading();
   hideSemPicker();
-  hideSemResult();
-  updateTabDots();
-  updateSaveButton();
+  showSemError("");
+  closeAllSemEditors();
+  refreshSemesterRows();
   pushLayer("semester");
 }
 
@@ -1325,72 +1316,147 @@ function closeSemesterModal() {
   if (!semesterModalOverlay.classList.contains("hidden")) popTo("semester");
   semesterModalOverlay.classList.add("hidden");
   document.body.style.overflow = "";
-}
-
-// Fill the Semester tab inputs from the saved semester (or defaults)
-function fillSemesterFields() {
-  if (semester) {
-    semWeek1Input.value = semester.week1_start;
-    setSemBreakOn(!!semester.break_start);
-    semBreakInput.value = semester.break_start || "";
-    semBreakWeeksInput.value = semester.break_start ? semester.break_weeks : 1;
-    semTeachingWeeksInput.value = semester.teaching_weeks || DEFAULT_TEACHING_WEEKS;
-  } else {
-    semWeek1Input.value = "";
-    setSemBreakOn(true); // on by default, like most universities' calendars
-    semBreakInput.value = "";
-    semBreakWeeksInput.value = 1;
-    semTeachingWeeksInput.value = DEFAULT_TEACHING_WEEKS;
-  }
-  updateSemYearWarning();
-}
-
-function switchSettingsTab(tab, { countAsSeen = true } = {}) {
-  if (!settingsPanels[tab]) tab = "semester";
-  settingsTab = tab;
-  for (const name of Object.keys(settingsTabs)) {
-    const on = name === tab;
-    settingsTabs[name].classList.toggle("active", on);
-    settingsTabs[name].setAttribute("aria-selected", String(on));
-    settingsPanels[name].classList.toggle("hidden", !on);
-  }
-  if (countAsSeen) guideSeenTabs[tab] = true;
-  updateTabDots();
-  updateSaveButton();
-}
-
-// First-time guide: the bottom button walks through the tabs. "Next →" on
-// Semester and Subjects, "Save" on Reminders. After the first save (or for
-// users who already have a semester) it is always "Save". Never disabled.
-function updateSaveButton() {
-  const nextTab = { semester: "subjects", subjects: "reminders" }[settingsTab];
-  semesterSaveBtn.textContent = guideActive && nextTab ? "Next →" : "Save";
-}
-
-// Small yellow dot on tabs not seen yet during the first-time guide
-function updateTabDots() {
-  for (const name of ["semester", "subjects", "reminders"]) {
-    const show = guideActive && !guideSeenTabs[name];
-    settingsTabDots[name].classList.toggle("hidden", !show);
-  }
+  closeAllSemEditors();
 }
 
 semesterBtn.addEventListener("click", () => openSemesterModal());
-setSemesterLink.addEventListener("click", () => openSemesterModal("semester"));
-
-Object.values(settingsTabs).forEach((btn) => {
-  btn.addEventListener("click", () => switchSettingsTab(btn.dataset.tab));
-});
-// dataset.tab is not in the HTML; read it from the button id instead
-settingsTabs.semester.dataset.tab = "semester";
-settingsTabs.subjects.dataset.tab = "subjects";
-settingsTabs.reminders.dataset.tab = "reminders";
+setSemesterLink.addEventListener("click", () => openSemesterModal());
 
 semesterModalClose.addEventListener("click", closeSemesterModal);
-semesterCancelBtn.addEventListener("click", closeSemesterModal);
 
 semesterModalOverlay.addEventListener("click", (e) => {
   if (e.target === semesterModalOverlay) closeSemesterModal();
+});
+
+// "Saved" pill: floats near the bottom of the viewport, fades out on its own
+let savedToastTimer = null;
+function showSavedToast() {
+  savedToast.classList.remove("hidden");
+  savedToast.classList.remove("saved-toast-out");
+  clearTimeout(savedToastTimer);
+  savedToastTimer = setTimeout(() => {
+    savedToast.classList.add("saved-toast-out");
+    setTimeout(() => savedToast.classList.add("hidden"), 350);
+  }, 1200);
+}
+
+// ---- Row rendering: the value shown on each grouped-list row ----
+function aiDateLabelYear(dateStr) {
+  const d = new Date(`${dateStr}T00:00:00`);
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+function semBreakValueLabel() {
+  if (!semester || !semester.break_start) return "None";
+  return `${aiDateLabel(semester.break_start)} · ${semester.break_weeks} wk`;
+}
+
+function refreshSemesterRows() {
+  const week1El = semRows.week1.querySelector(".settings-row-value");
+  const breakEl = semRows.break.querySelector(".settings-row-value");
+  const teachEl = semRows.teaching.querySelector(".settings-row-value");
+  week1El.textContent = semester ? aiDateLabelYear(semester.week1_start) : "Not set";
+  breakEl.textContent = semBreakValueLabel();
+  teachEl.textContent = semester ? `${semester.teaching_weeks}` : `${DEFAULT_TEACHING_WEEKS}`;
+  updateSemYearWarning();
+}
+
+// ---- Inline editors: tapping a row toggles it open/closed ----
+function openSemEditor(name) {
+  closeAllSemEditors();
+  // Prefill from the saved semester
+  if (semester) {
+    if (name === "week1") semWeek1Input.value = semester.week1_start;
+    if (name === "break") {
+      setSemBreakOn(!!semester.break_start);
+      semBreakInput.value = semester.break_start || "";
+      semBreakWeeksInput.value = semester.break_start ? semester.break_weeks : 1;
+    }
+    if (name === "teaching") semTeachingWeeksInput.value = semester.teaching_weeks;
+  } else if (name === "break") {
+    setSemBreakOn(false);
+    semBreakInput.value = "";
+    semBreakWeeksInput.value = 1;
+  }
+  semEditors[name].classList.remove("hidden");
+  semRows[name].setAttribute("aria-expanded", "true");
+  const input = semEditors[name].querySelector("input");
+  if (input) input.focus();
+}
+
+function closeSemEditor(name) {
+  semEditors[name].classList.add("hidden");
+  semRows[name].setAttribute("aria-expanded", "false");
+}
+
+function closeAllSemEditors() {
+  for (const name of Object.keys(semEditors)) closeSemEditor(name);
+}
+
+Object.keys(semRows).forEach((name) => {
+  semRows[name].addEventListener("click", () => {
+    if (!semEditors[name].classList.contains("hidden")) closeSemEditor(name);
+    else openSemEditor(name);
+  });
+});
+
+document.querySelectorAll(".sem-editor-done").forEach((btn) => {
+  btn.addEventListener("click", () => closeSemEditor(btn.dataset.editor));
+});
+
+// The current editor state -> a semester object (or null when nothing valid)
+function semesterFromEditors() {
+  const week1 = semWeek1Input.value;
+  if (!isValidSemester({ week1_start: week1 })) return null;
+  const hasBreak = semHasBreakBtn.getAttribute("aria-checked") === "true";
+  const breakStart = hasBreak ? semBreakInput.value || "" : "";
+  const breakWeeks = breakStart ? Math.min(Math.max(parseInt(semBreakWeeksInput.value, 10) || 1, 1), 8) : 0;
+  const teachingWeeks = Math.min(
+    Math.max(parseInt(semTeachingWeeksInput.value, 10) || DEFAULT_TEACHING_WEEKS, 1),
+    30
+  );
+  return {
+    week1_start: week1,
+    break_start: breakStart,
+    break_weeks: breakWeeks,
+    teaching_weeks: teachingWeeks,
+  };
+}
+
+// Instant save: the editor inputs write through to localStorage on every
+// change, as long as Week 1 is a valid Monday. A bad Monday is flagged in
+// place instead of blocking the editor.
+function liveSaveSemester() {
+  const week1 = semWeek1Input.value;
+  const valid = isValidSemester({ week1_start: week1 });
+  const isMonday = valid && new Date(`${week1}T00:00:00`).getDay() === 1;
+  semWeek1Input.classList.toggle("sem-date-warn", !!week1 && (!valid || !isMonday));
+
+  const sem = semesterFromEditors();
+  if (sem) {
+    if (sem.break_start && new Date(`${sem.break_start}T00:00:00`) < new Date(`${sem.week1_start}T00:00:00`)) {
+      showSemError("The break can't start before Week 1.");
+      semBreakInput.classList.add("sem-date-warn");
+      return;
+    }
+    semBreakInput.classList.remove("sem-date-warn");
+    showSemError("");
+    semester = sem;
+    saveSemester(semester);
+    localStorage.setItem(SEMESTER_SEEN_KEY, "1");
+    refreshSemesterRows();
+    showSavedToast();
+    render();
+  } else if (week1 && !isMonday && valid) {
+    showSemError("Week 1 start must be a Monday. Pick the Monday of your first teaching week.");
+  } else {
+    showSemError("");
+  }
+}
+
+[semWeek1Input, semBreakInput, semBreakWeeksInput, semTeachingWeeksInput].forEach((input) => {
+  input.addEventListener("input", liveSaveSemester);
+  input.addEventListener("change", liveSaveSemester);
 });
 
 // "Has mid-semester break" switch: off = no break, 0 break weeks
@@ -1401,116 +1467,46 @@ function setSemBreakOn(on) {
 
 semHasBreakBtn.addEventListener("click", () => {
   setSemBreakOn(semHasBreakBtn.getAttribute("aria-checked") !== "true");
+  liveSaveSemester();
 });
+
+// Clear: removes the break (same as the switch off, but one explicit tap)
+semBreakClearBtn.addEventListener("click", () => {
+  setSemBreakOn(false);
+  semBreakInput.value = "";
+  liveSaveSemester();
+});
+
+// Error line under the upload card ("Couldn't read the calendar...")
+function showSemError(message) {
+  semErrorMsg.textContent = message || "";
+  semErrorMsg.classList.toggle("hidden", !message);
+}
 
 // Dates more than 1 year away from today: yellow warning + highlighted fields
 function updateSemYearWarning() {
-  const today = new Date(`${todayStr()}T00:00:00`);
-  let hasFar = false;
-  for (const el of [semWeek1Input, semBreakInput]) {
-    const far = !!el.value && Math.abs(new Date(`${el.value}T00:00:00`) - today) > 365 * 86400000;
-    el.classList.toggle("sem-date-warn", far);
-    if (far) hasFar = true;
+  if (!semester) {
+    semYearWarning.classList.add("hidden");
+    return;
   }
-  semYearWarning.classList.toggle("hidden", !hasFar);
+  const today = new Date(`${todayStr()}T00:00:00`);
+  const far = (dateStr) =>
+    !!dateStr && Math.abs(new Date(`${dateStr}T00:00:00`) - today) > 365 * 86400000;
+  semYearWarning.classList.toggle("hidden", !(far(semester.week1_start) || far(semester.break_start)));
 }
 
-semWeek1Input.addEventListener("input", updateSemYearWarning);
-semBreakInput.addEventListener("input", updateSemYearWarning);
-
-// Small red text button at the bottom of the Semester tab
+// Small red text button at the very bottom
 semResetBtn.addEventListener("click", () => {
   if (!confirm("Reset your semester? Week numbers will disappear until you set it again.")) return;
   semester = null;
   localStorage.removeItem(SEMESTER_KEY);
-  fillSemesterFields();
-  hideSemResult();
-  hideSemPicker();
+  closeAllSemEditors();
+  refreshSemesterRows();
   render();
-});
-
-// Save / Next: store the semester (the first save also ends the guide), then
-// advance one tab while the guide is still running or close the popup.
-semesterForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-  const week1 = semWeek1Input.value;
-  if (!isValidSemester({ week1_start: week1 })) return;
-
-  // Week 1 must be a Monday: highlight the field instead of guessing
-  const week1Day = new Date(`${week1}T00:00:00`).getDay();
-  if (week1Day !== 1) {
-    alert("Week 1 start must be a Monday. Pick the Monday of your first teaching week.");
-    return;
-  }
-
-  const hasBreak = semHasBreakBtn.getAttribute("aria-checked") === "true";
-  const breakStart = hasBreak ? semBreakInput.value || "" : "";
-  const breakWeeks = breakStart ? Math.min(Math.max(parseInt(semBreakWeeksInput.value, 10) || 1, 1), 8) : 0;
-  const teachingWeeks = Math.min(Math.max(parseInt(semTeachingWeeksInput.value, 10) || DEFAULT_TEACHING_WEEKS, 1), 30);
-
-  if (breakStart && new Date(`${breakStart}T00:00:00`) < week1Day0(week1)) {
-    alert("The break can't start before Week 1.");
-    return;
-  }
-
-  semester = {
-    week1_start: week1,
-    break_start: breakStart,
-    break_weeks: breakWeeks,
-    teaching_weeks: teachingWeeks,
-  };
-  saveSemester(semester);
-  render();
-
-  const nextTab = { semester: "subjects", subjects: "reminders" }[settingsTab];
-  if (nextTab) {
-    if (guideActive) {
-      // Guide: the first save ends it, then walk to the next tab once more
-      localStorage.setItem(SEMESTER_SEEN_KEY, "1");
-      guideActive = false;
-    }
-    switchSettingsTab(nextTab, { countAsSeen: false });
-  } else {
-    localStorage.setItem(SEMESTER_SEEN_KEY, "1");
-    guideActive = false;
-    closeSemesterModal();
-  }
 });
 
 function week1Day0(week1Str) {
   return new Date(`${week1Str}T00:00:00`);
-}
-
-// The dates the AI read, shown for checking/editing before saving
-function showSemResult(result) {
-  semResultBox.innerHTML = "";
-  const rows = [
-    ["Week 1 start", result.week1_start],
-    ["Break starts", result.break_start || "none"],
-    ["Break weeks", String(result.break_weeks)],
-    ["Teaching weeks", String(result.teaching_weeks)],
-  ];
-  rows.forEach(([label, value]) => {
-    const row = document.createElement("div");
-    row.className = "sem-result-row";
-    const labelEl = document.createElement("span");
-    labelEl.className = "sem-result-label";
-    labelEl.textContent = label;
-    const valueEl = document.createElement("span");
-    valueEl.className = "sem-result-value";
-    valueEl.textContent = value;
-    row.append(labelEl, valueEl);
-    semResultBox.append(row);
-  });
-  semStepResult.classList.remove("hidden");
-}
-
-function hideSemResult() {
-  semStepResult.classList.add("hidden");
-}
-
-function hideSemLoading() {
-  semStepLoading.classList.add("hidden");
 }
 
 // "Which semester are you in?": one tappable option per semester the AI found
@@ -1537,6 +1533,10 @@ function hideSemPicker() {
   semStepPicker.classList.add("hidden");
 }
 
+function hideSemLoading() {
+  semStepLoading.classList.add("hidden");
+}
+
 // Human-friendly "from 5 Oct · break 9 Nov (1 wk)" line under a picker option
 function formatSemRange(sem) {
   const parts = [];
@@ -1545,24 +1545,23 @@ function formatSemRange(sem) {
   return parts.join(" · ") || "—";
 }
 
-// Tapping one semester: fill the fields (break fields only when it has one),
-// still fully editable before saving
+// Tapping one semester: apply it instantly (every row updates + "Saved" pill)
 function applySemesterPick(sem) {
-  semWeek1Input.value = sem.week1_start || "";
   const hasBreak = !!sem.break_start;
-  setSemBreakOn(hasBreak);
-  semBreakInput.value = sem.break_start || "";
-  semBreakWeeksInput.value = Math.min(Math.max(sem.break_weeks || 1, 1), 8);
-  semTeachingWeeksInput.value = Math.min(Math.max(sem.teaching_weeks || DEFAULT_TEACHING_WEEKS, 1), 30);
-  hideSemPicker();
-  showSemResult({
+  semester = {
     week1_start: sem.week1_start,
-    break_start: sem.break_start || "",
-    break_weeks: hasBreak ? sem.break_weeks || 1 : 0,
-    teaching_weeks: sem.teaching_weeks || DEFAULT_TEACHING_WEEKS,
-  });
-  semResultMsg.textContent = "Read from your calendar — check or edit before saving:";
-  updateSemYearWarning();
+    break_start: hasBreak ? sem.break_start : "",
+    break_weeks: hasBreak ? Math.min(Math.max(sem.break_weeks || 1, 1), 8) : 0,
+    teaching_weeks: Math.min(Math.max(sem.teaching_weeks || DEFAULT_TEACHING_WEEKS, 1), 30),
+  };
+  saveSemester(semester);
+  localStorage.setItem(SEMESTER_SEEN_KEY, "1");
+  hideSemPicker();
+  showSemError("");
+  closeAllSemEditors();
+  refreshSemesterRows();
+  showSavedToast();
+  render();
 }
 
 aiModalClose.addEventListener("click", closeAiModal);
@@ -1882,22 +1881,23 @@ async function handleUploadFile(file) {
   }
 }
 
-// ---------- Semester tab: upload academic calendar (PDF or image) ------
+// ---------- Settings: upload academic calendar (PDF or image) ------
 // Extracts the file's text in the browser (PDF via pdf.js, images skipped),
 // then asks the AI for the semester dates with mode "semester". The AI
-// returns EVERY semester it finds; the user taps theirs, the fields fill in
-// and stay editable before saving.
+// returns EVERY semester it finds; the user taps theirs and it applies
+// instantly (rows update + "Saved" pill).
 async function handleSemesterUpload(file) {
   if (!file) return;
 
   if (file.size > MAX_FILE_MB * 1024 * 1024) {
-    semResultMsg.textContent = `That file is ${(file.size / (1024 * 1024)).toFixed(1)} MB — the limit is ${MAX_FILE_MB} MB. Fill the dates in yourself, or try a smaller file.`;
-    showSemResult({ week1_start: "—", break_start: "—", break_weeks: "—", teaching_weeks: "—" });
+    showSemError(
+      `That file is ${(file.size / (1024 * 1024)).toFixed(1)} MB — the limit is ${MAX_FILE_MB} MB. Enter the dates yourself, or try a smaller file.`
+    );
     return;
   }
 
   hideSemPicker();
-  hideSemResult();
+  showSemError("");
   semStepLoading.classList.remove("hidden");
 
   try {
@@ -1942,8 +1942,9 @@ async function handleSemesterUpload(file) {
       showSemPicker(semesters);
     }
   } catch (err) {
-    semResultMsg.textContent = `Couldn't read the calendar (${err.message || "network error"}). Fill the dates in yourself, or try another file.`;
-    hideSemResult();
+    showSemError(
+      `Couldn't read the calendar (${err.message || "network error"}). Enter the dates yourself, or try another file.`
+    );
     hideSemPicker();
   } finally {
     hideSemLoading();
@@ -3383,7 +3384,116 @@ setInterval(render, 60 * 1000);
 // so re-render when the viewport crosses the phone breakpoint.
 window.matchMedia("(max-width: 699px)").addEventListener("change", render);
 
-// Register every back-closable layer: popstate closes the top open one
+// ---------- App tour (Settings > Help > Replay app tour) ----------
+// 4 spotlight steps: header week pill, + button, calendar tab, settings gear.
+// A rounded ring highlights the target; a small card explains it. Skip closes
+// instantly; the phone back gesture also exits any tour step.
+const TOUR_KEY = "assignmentTrackerTourDone";
+
+const TOUR_STEPS = [
+  {
+    selector: "#header-week",
+    fallback: ".app-header",
+    title: "Your week, always visible",
+    text: "Once you set your semester, today's teaching week shows right here.",
+  },
+  {
+    selector: "#fab",
+    title: "Add assignments",
+    text: "Tap + to type one yourself, or let the AI read a WhatsApp message, PDF or photo.",
+  },
+  {
+    selector: "#tab-calendar",
+    title: "Calendar view",
+    text: "See every deadline on a month grid — with week numbers once your semester is set.",
+  },
+  {
+    selector: "#semester-btn",
+    title: "Settings",
+    text: "Set your semester, subject colors and calendar reminders here anytime.",
+  },
+];
+
+let tourStep = -1;
+
+function tourTarget(step) {
+  if (!step) return null;
+  const el =
+    document.querySelector(step.selector) ||
+    (step.fallback ? document.querySelector(step.fallback) : null);
+  return el;
+}
+
+function startTour() {
+  closeSemesterModal();
+  tourStep = 0;
+  tourOverlay.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+  pushLayer("tour");
+  showTourStep();
+}
+
+function endTour() {
+  if (tourStep === -1) return;
+  tourStep = -1;
+  tourOverlay.classList.add("hidden");
+  document.body.style.overflow = "";
+  localStorage.setItem(TOUR_KEY, "1");
+  popTo("tour");
+}
+
+function showTourStep() {
+  const step = TOUR_STEPS[tourStep];
+  const target = tourTarget(step);
+  if (!target) {
+    endTour();
+    return;
+  }
+
+  // Spotlight ring around the target
+  const pad = 8;
+  const rect = target.getBoundingClientRect();
+  const top = Math.max(4, rect.top - pad);
+  const bottom = Math.min(window.innerHeight - 4, rect.bottom + pad);
+  const left = Math.max(4, rect.left - pad);
+  const right = Math.min(window.innerWidth - 4, rect.right + pad);
+  tourRing.style.top = `${top}px`;
+  tourRing.style.left = `${left}px`;
+  tourRing.style.width = `${Math.max(0, right - left)}px`;
+  tourRing.style.height = `${Math.max(0, bottom - top)}px`;
+
+  // Card: below the ring when it fits, otherwise above
+  tourTitle.textContent = step.title;
+  tourText.textContent = step.text;
+  tourProgress.textContent = `${tourStep + 1} of ${TOUR_STEPS.length}`;
+  tourNext.textContent = tourStep === TOUR_STEPS.length - 1 ? "Finish" : "Next";
+  tourCard.style.visibility = "hidden";
+  requestAnimationFrame(() => {
+    const cardH = tourCard.offsetHeight;
+    let top2 = bottom + 12;
+    if (top2 + cardH > window.innerHeight - 8) top2 = Math.max(8, top - cardH - 12);
+    tourCard.style.top = `${top2}px`;
+    tourCard.style.visibility = "visible";
+  });
+}
+
+replayTourBtn.addEventListener("click", startTour);
+tourNext.addEventListener("click", () => {
+  if (tourStep === TOUR_STEPS.length - 1) {
+    endTour();
+  } else {
+    tourStep++;
+    showTourStep();
+  }
+});
+tourSkip.addEventListener("click", endTour);
+
+// First visit: offer the tour once
+if (!localStorage.getItem(TOUR_KEY) && items.length === 0) {
+  setTimeout(startTour, 600);
+}
+
+
 registerBackLayer(
   "palette",
   () => !!legendPaletteEl,
@@ -3421,6 +3531,11 @@ registerBackLayer(
   "semester",
   () => !semesterModalOverlay.classList.contains("hidden"),
   () => closeSemesterModal()
+);
+registerBackLayer(
+  "tour",
+  () => !tourOverlay.classList.contains("hidden"),
+  () => endTour()
 );
 registerBackLayer(
   "plan",

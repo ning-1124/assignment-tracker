@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=25" />
+  <link rel="stylesheet" href="style.css?v=26" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -93,7 +93,7 @@
         </div>
       </section>
     </main>
-    <footer class="version-footer" id="version-footer">v25</footer>
+    <footer class="version-footer" id="version-footer">v26</footer>
   </div>
 
   <!-- Fixed bottom navigation: List | + | Calendar, equal thirds -->
@@ -175,7 +175,7 @@
     </div>
   </div>
 
-  <!-- ===== Settings popup: Semester | Subjects | Reminders ===== -->
+  <!-- ===== Settings popup: phone-style grouped list ===== -->
   <div class="modal-overlay hidden" id="semester-modal-overlay">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
       <div class="modal-head">
@@ -183,108 +183,137 @@
         <button class="icon-btn" id="semester-modal-close" aria-label="Close">✕</button>
       </div>
 
-      <!-- Segmented control: one soft grey pill, the active tab white on top -->
-      <div class="settings-tabs" role="tablist" aria-label="Settings sections">
-        <button class="settings-tab active" id="settings-tab-semester" role="tab"
-          aria-selected="true" aria-controls="settings-panel-semester" type="button">
-          <span class="settings-tab-dot hidden" id="settings-tab-dot-semester" aria-hidden="true"></span>Semester
+      <!-- ---- Section: SEMESTER ---- -->
+      <div class="settings-group">
+        <div class="settings-group-title">Semester</div>
+
+        <button type="button" id="sem-upload-btn" class="sem-upload-card"
+          title="Upload your university's academic calendar (PDF or a photo)">
+          <span class="sem-upload-icon" aria-hidden="true">✨</span>
+          <span class="sem-upload-text">Upload academic calendar — AI finds your weeks</span>
         </button>
-        <button class="settings-tab" id="settings-tab-subjects" role="tab"
-          aria-selected="false" aria-controls="settings-panel-subjects" type="button">
-          <span class="settings-tab-dot hidden" id="settings-tab-dot-subjects" aria-hidden="true"></span>Subjects
-        </button>
-        <button class="settings-tab" id="settings-tab-reminders" role="tab"
-          aria-selected="false" aria-controls="settings-panel-reminders" type="button">
-          <span class="settings-tab-dot hidden" id="settings-tab-dot-reminders" aria-hidden="true"></span>Reminders
-        </button>
+        <input type="file" id="sem-upload-input" class="hidden" accept=".pdf,image/*" />
+
+        <!-- Step: uploading / reading the calendar -->
+        <div id="sem-step-loading" class="hidden">
+          <div class="ai-loading">
+            <span class="ai-spinner" aria-hidden="true"></span>
+            <span id="sem-loading-text">Reading academic calendar...</span>
+          </div>
+        </div>
+
+        <!-- The AI found several semesters: "Which semester are you in?" -->
+        <div id="sem-step-picker" class="hidden">
+          <p id="sem-picker-msg" class="ai-review-msg">Which semester are you in?</p>
+          <div class="sem-picker-list" id="sem-picker-list"></div>
+        </div>
+
+        <!-- Upload error / note line -->
+        <p id="sem-error-msg" class="settings-error hidden"></p>
+
+        <!-- Grouped rows; tapping one opens its editor -->
+        <div class="settings-list">
+          <button type="button" class="settings-row" id="sem-row-week1" aria-expanded="false">
+            <span class="settings-row-main">Week 1 starts</span>
+            <span class="settings-row-value" id="sem-week1-value">Not set</span>
+          </button>
+          <div class="settings-editor hidden" id="sem-editor-week1">
+            <label for="sem-week1-input">Monday of Week 1</label>
+            <input type="date" id="sem-week1-input" />
+            <button type="button" class="sem-editor-done" data-editor="week1">Done</button>
+          </div>
+
+          <button type="button" class="settings-row" id="sem-row-break" aria-expanded="false">
+            <span class="settings-row-main">Mid-sem break</span>
+            <span class="settings-row-value" id="sem-break-value">None</span>
+          </button>
+          <div class="settings-editor hidden" id="sem-editor-break">
+            <div class="sem-switch-row">
+              <span class="sem-switch-label" id="sem-has-break-label">Has mid-semester break</span>
+              <button type="button" class="sem-switch" id="sem-has-break" role="switch"
+                aria-checked="false" aria-labelledby="sem-has-break-label"><span class="sem-switch-knob"></span></button>
+            </div>
+            <div id="sem-break-fields" class="hidden">
+              <label for="sem-break-input">Break start date</label>
+              <input type="date" id="sem-break-input" />
+              <label for="sem-break-weeks-input">Break weeks</label>
+              <input type="number" id="sem-break-weeks-input" min="1" max="8" step="1" value="1" />
+            </div>
+            <button type="button" class="sem-clear-btn" id="sem-break-clear">Clear</button>
+            <button type="button" class="sem-editor-done" data-editor="break">Done</button>
+          </div>
+
+          <button type="button" class="settings-row" id="sem-row-teaching" aria-expanded="false">
+            <span class="settings-row-main">Teaching weeks</span>
+            <span class="settings-row-value" id="sem-teaching-value">14</span>
+          </button>
+          <div class="settings-editor hidden" id="sem-editor-teaching">
+            <label for="sem-teaching-weeks-input">Teaching weeks</label>
+            <input type="number" id="sem-teaching-weeks-input" min="1" max="30" step="1" value="14" />
+            <button type="button" class="sem-editor-done" data-editor="teaching">Done</button>
+          </div>
+        </div>
+
+        <div id="sem-year-warning" class="sem-year-warning hidden">
+          These dates look like a different year. Please check.
+        </div>
       </div>
 
-      <form id="semester-form">
-        <!-- ---- Tab 1: Semester ---- -->
-        <div class="settings-panel" id="settings-panel-semester" role="tabpanel">
-          <button type="button" id="sem-upload-btn" class="sem-upload-card"
-            title="Upload your university's academic calendar (PDF or a photo)">
-            <span class="sem-upload-icon" aria-hidden="true">✨</span>
-            <span class="sem-upload-text">Upload academic calendar — AI finds your weeks</span>
-          </button>
-          <input type="file" id="sem-upload-input" class="hidden" accept=".pdf,image/*" />
-
-          <!-- Step: uploading / reading the calendar -->
-          <div id="sem-step-loading" class="hidden">
-            <div class="ai-loading">
-              <span class="ai-spinner" aria-hidden="true"></span>
-              <span id="sem-loading-text">Reading academic calendar...</span>
-            </div>
-          </div>
-
-          <!-- The AI found several semesters: "Which semester are you in?" -->
-          <div id="sem-step-picker" class="hidden">
-            <p id="sem-picker-msg" class="ai-review-msg">Which semester are you in?</p>
-            <div class="sem-picker-list" id="sem-picker-list"></div>
-          </div>
-
-          <p class="sem-manual-note">or enter dates</p>
-
-          <label for="sem-week1">Week 1 starts</label>
-          <input type="date" id="sem-week1" required />
-
-          <div class="sem-switch-row">
-            <label class="sem-switch-label" for="sem-has-break">Has mid-semester break</label>
-            <button type="button" class="sem-switch" id="sem-has-break" role="switch"
-              aria-checked="true" aria-label="Has mid-semester break"><span class="sem-switch-knob"></span></button>
-          </div>
-
-          <div id="sem-break-fields">
-            <label for="sem-break">Break start date</label>
-            <input type="date" id="sem-break" />
-
-            <label for="sem-break-weeks">Break weeks</label>
-            <input type="number" id="sem-break-weeks" min="1" max="8" step="1" value="1" required />
-          </div>
-
-          <label for="sem-teaching-weeks">Teaching weeks</label>
-          <input type="number" id="sem-teaching-weeks" min="1" max="30" step="1" value="14" />
-
-          <div id="sem-year-warning" class="sem-year-warning hidden">
-            These dates look like a different year. Please check.
-          </div>
-
-          <!-- AI result: check or edit before saving -->
-          <div id="sem-step-result" class="hidden">
-            <p id="sem-result-msg" class="ai-review-msg">Read from your calendar — check before saving:</p>
-            <div id="sem-result-box" class="sem-result-box"></div>
-          </div>
-
-          <button type="button" id="sem-reset-btn" class="sem-reset-btn">Reset semester</button>
-        </div>
-
-        <!-- ---- Tab 2: Subjects ---- -->
-        <div class="settings-panel hidden" id="settings-panel-subjects" role="tabpanel">
-          <div class="sem-subjects" id="sem-subjects">
-            <p class="sem-subjects-sub">Tap a subject to change its color or rename it.</p>
-            <div class="sem-subjects-list" id="sem-subjects-list"></div>
-            <p class="sem-subjects-empty hidden" id="sem-subjects-empty">
-              No subjects yet — add an assignment first.
-            </p>
-          </div>
-        </div>
-
-        <!-- ---- Tab 3: Reminders ---- -->
-        <div class="settings-panel hidden" id="settings-panel-reminders" role="tabpanel">
-          <button type="button" id="add-all-btn" class="sem-remind-row"
+      <!-- ---- Section: REMINDERS ---- -->
+      <div class="settings-group">
+        <div class="settings-group-title">Reminders</div>
+        <div class="settings-list">
+          <button type="button" id="add-all-btn" class="settings-row settings-row-sub-row"
             title="Download one .ics file with every unfinished assignment due in the next 60 days">
-            <span class="sem-remind-main">Add all deadlines to phone calendar</span>
-            <span class="sem-remind-sub">Your phone will remind you 1 day and 3 hours before.</span>
+            <span class="settings-row-main">📅 Add all deadlines to phone calendar</span>
+            <span class="settings-row-value" aria-hidden="true">›</span>
+            <span class="settings-row-sub">Your phone will remind you 1 day and 3 hours before.</span>
           </button>
         </div>
+      </div>
 
-        <div class="form-buttons">
-          <button type="button" id="semester-cancel-btn" class="btn secondary">Cancel</button>
-          <button type="submit" id="semester-save-btn" class="btn primary">Save</button>
+      <!-- ---- Section: SUBJECTS ---- -->
+      <div class="settings-group">
+        <div class="settings-group-title">Subjects</div>
+        <div class="sem-subjects" id="sem-subjects">
+          <div class="sem-subjects-list" id="sem-subjects-list"></div>
+          <p class="sem-subjects-empty hidden" id="sem-subjects-empty">
+            No subjects yet — add an assignment first.
+          </p>
         </div>
-      </form>
+      </div>
+
+      <!-- ---- Section: HELP ---- -->
+      <div class="settings-group">
+        <div class="settings-group-title">Help</div>
+        <div class="settings-list">
+          <button type="button" id="replay-tour-btn" class="settings-row">
+            <span class="settings-row-main">Replay app tour</span>
+            <span class="settings-row-value" aria-hidden="true">›</span>
+          </button>
+        </div>
+      </div>
+
+      <button type="button" id="sem-reset-btn" class="sem-reset-btn">Reset semester</button>
     </div>
   </div>
+
+  <!-- ===== App tour: spotlight + step card ===== -->
+  <div id="tour-overlay" class="tour-overlay hidden" aria-hidden="true">
+    <div id="tour-ring" class="tour-ring" aria-hidden="true"></div>
+    <div id="tour-card" class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+      <div class="tour-head">
+        <h3 id="tour-title"></h3>
+        <button type="button" class="icon-btn" id="tour-skip" aria-label="Skip tour">✕</button>
+      </div>
+      <p id="tour-text"></p>
+      <div class="tour-progress" id="tour-progress"></div>
+      <button type="button" class="btn primary" id="tour-next">Next</button>
+    </div>
+  </div>
+
+  <!-- Small "Saved" confirmation pill -->
+  <div id="saved-toast" class="saved-toast hidden" role="status">Saved</div>
 
   <!-- ===== AI popup: paste a message, find the deadlines ===== -->
   <div class="modal-overlay hidden" id="ai-modal-overlay">
@@ -418,7 +447,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=25"></script>
+  <script src="app.js?v=26"></script>
   <script>
     // Register the service worker so DueDue works offline and is installable.
     if ("serviceWorker" in navigator) {
