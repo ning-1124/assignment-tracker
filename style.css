@@ -1510,6 +1510,26 @@ textarea:focus {
   flex-shrink: 0;
 }
 
+/* "This file uses week numbers" warning: no semester saved yet */
+.ai-week-warning {
+  background: var(--chip-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin: 0 0 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.ai-week-warning p {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
 .ai-preview-item.ai-preview-dup .ai-preview-head-text {
   color: var(--muted);
 }

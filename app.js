@@ -1302,20 +1302,49 @@ const MAX_SOURCE_CHARS = 15000;
 // deadline added from them. Reset whenever a new search starts.
 let aiSource = { text: "", fileName: "" };
 
-// "Week 4" / "Minggu 4" in the text: needs the semester dates to resolve.
-// Matches a word boundary so "Weekday" doesn't count.
+// "Week 4" / "Minggu 4" / "M7" / "M-7" / "M2" in the text: week numbers need
+// the semester dates to resolve. Word boundaries keep "Weekday" or "AM7"
+// from counting; the M-form only matches a standalone "M<digits>" token.
 function mentionsWeek(text) {
-  return /\b(week|minggu)\s*\d+\b/i.test(text || "");
+  const t = text || "";
+  if (/\b(week|minggu)\b[\s:.-]*\d+\b/i.test(t)) return true;
+  if (/\bm\s*[-:]?\s*\d+\b/i.test(t)) return true;
+  return false;
 }
 
-// No semester saved but the message references weeks -> ask for My semester
-// instead of guessing dates. Returns false when the caller should stop.
+// Week-number warning shown in the AI review step. The user can set the
+// semester right from it, then come back and search again.
+const aiWeekWarning = document.getElementById("ai-week-warning");
+const aiWeekSettingsBtn = document.getElementById("ai-week-settings-btn");
+
+function showAiWeekWarning() {
+  aiReviewMsg.textContent = "";
+  aiPreviewList.innerHTML = "";
+  aiSummaryBox.classList.add("hidden");
+  aiAddBtn.classList.add("hidden");
+  aiPdfNote.classList.add("hidden");
+  aiWeekWarning.classList.remove("hidden");
+  showAiStep("review");
+}
+
+function hideAiWeekWarning() {
+  aiWeekWarning.classList.add("hidden");
+}
+
+// "Open semester settings" from the warning: keep the AI popup open behind
+// the semester popup, so the same message/file can be searched again after.
+aiWeekSettingsBtn.addEventListener("click", () => {
+  hideAiWeekWarning();
+  showAiStep("paste");
+  openSemesterModal();
+});
+
+// No semester saved but the message/file references week numbers -> show the
+// warning instead of guessing dates. Returns false when the caller should stop.
 function ensureSemesterForAi(sourceText) {
   if (semester) return true;
   if (!mentionsWeek(sourceText)) return true;
-  showAiError(
-    'That message mentions weeks ("Week 4" / "Minggu 4"). Set up My semester first: tap ⚙ next to the logo and enter your Week 1 start date, then try again.'
-  );
+  showAiWeekWarning();
   return false;
 }
 
@@ -1802,6 +1831,7 @@ function showAiError(message) {
   aiSummaryBox.classList.add("hidden");
   aiAddBtn.classList.add("hidden");
   aiPdfNote.classList.add("hidden");
+  hideAiWeekWarning();
   showAiStep("review");
 }
 
@@ -1815,6 +1845,7 @@ function resetAiPdfState() {
 }
 
 function renderAiPreview(found, summary) {
+  hideAiWeekWarning();
   aiReviewMsg.textContent =
     found.length === 1
       ? "Found 1 deadline — check it before saving:"
@@ -1906,9 +1937,8 @@ function createAiPreviewRow(item, index) {
   const check = document.createElement("input");
   check.type = "checkbox";
   check.className = "ai-check";
-  // An update is new info, so it's checked by default even though it matches
-  // an existing item
-  check.checked = !!updateMatch || (!isDup && !isPast);
+  // Updates, duplicates and past dates are all opt-in: the user ticks them
+  check.checked = !updateMatch && !isDup && !isPast;
 
   // Color hint: same square as real cards, from the same subject-hash
   const swatch = document.createElement("span");
@@ -1924,8 +1954,10 @@ function createAiPreviewRow(item, index) {
   if (updateMatch) {
     const badge = document.createElement("span");
     badge.className = "ai-update-badge";
+    // Old date first, then the new one, so the change is obvious at a glance
     badge.textContent = `Update: ${aiDateLabel(updateMatch.date)} → ${aiDateLabel(item.due_date)}`;
-    badge.title = "Saving will move the existing deadline to the new date";
+    badge.title =
+      "Tick to move your existing deadline from the old date to the new one. Leave it unchecked to keep the old date.";
     head.append(badge);
     li.dataset.updateOf = updateMatch.id;
   }
