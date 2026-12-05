@@ -139,15 +139,24 @@ const semTeachingWeeksInput = document.getElementById("sem-teaching-weeks-input"
 const semYearWarning = document.getElementById("sem-year-warning");
 const savedToast = document.getElementById("saved-toast");
 
-// App tour elements
+// App tour elements (full-screen slides)
 const tourOverlay = document.getElementById("tour-overlay");
-const tourRing = document.getElementById("tour-ring");
-const tourCard = document.getElementById("tour-card");
-const tourTitle = document.getElementById("tour-title");
-const tourText = document.getElementById("tour-text");
-const tourProgress = document.getElementById("tour-progress");
+const tourTrack = document.getElementById("tour-track");
+const tourSlides = [...document.querySelectorAll(".tour-slide")];
+const tourDots = document.getElementById("tour-dots");
 const tourNext = document.getElementById("tour-next");
 const tourSkip = document.getElementById("tour-skip");
+
+// Compact sticky header elements (shown while scrolled down)
+const compactHeader = document.getElementById("compact-header");
+const compactWeekEl = document.getElementById("compact-week");
+const compactSetSemesterLink = document.getElementById("compact-set-semester-link");
+const compactSettingsBtn = document.getElementById("compact-settings-btn");
+
+// Empty-state card elements (no assignments yet)
+const emptyAiBtn = document.getElementById("empty-ai-btn");
+const emptyTypeBtn = document.getElementById("empty-type-btn");
+const emptySemesterLink = document.getElementById("empty-semester-link");
 
 // ---------- Subject colors ----------
 // 10 distinct colors in rainbow order. Each new subject gets the next unused
@@ -1109,7 +1118,42 @@ function renderHeader() {
   } else {
     navOverdueBadgeEl.classList.add("hidden");
   }
+
+  // Mirror the week pill / "Set your semester" link into the sticky header
+  renderCompactHeader(week);
 }
+
+// ---------- Compact sticky header ----------
+// Shows while the page is scrolled past the full header (about 120px); hides
+// again at the top. The week pill / "Set your semester" link mirror the full
+// header's state, refreshed by renderHeader().
+compactSettingsBtn.addEventListener("click", () => openSemesterModal());
+
+function updateCompactHeaderVisibility() {
+  const show = window.scrollY > 120;
+  compactHeader.classList.toggle("hidden", !show);
+}
+
+window.addEventListener(
+  "scroll",
+  () => requestAnimationFrame(updateCompactHeaderVisibility),
+  { passive: true }
+);
+
+function renderCompactHeader(week) {
+  if (week) {
+    compactWeekEl.textContent = week.isBreak ? "Mid-sem break" : `Week ${week.week}`;
+    compactWeekEl.classList.remove("hidden");
+    compactSetSemesterLink.classList.add("hidden");
+  } else {
+    compactWeekEl.classList.add("hidden");
+    // No semester saved at all -> offer the link; semester saved but today is
+    // outside it -> show nothing (same rule as the full header)
+    compactSetSemesterLink.classList.toggle("hidden", !!semester);
+  }
+}
+
+compactSetSemesterLink.addEventListener("click", () => openSemesterModal());
 
 // ---------- Tabs ----------
 function switchTab(tab, { fromUser = true } = {}) {
@@ -1181,6 +1225,20 @@ function closeFabMenu() {
   fabMenu.classList.add("hidden");
   fab.setAttribute("aria-expanded", "false");
 }
+
+// Empty-state card: same two flows as the + menu, minus the menu
+emptyAiBtn.addEventListener("click", () => {
+  closeFabMenu();
+  openAiModal();
+});
+
+emptyTypeBtn.addEventListener("click", () => {
+  closeFabMenu();
+  cancelEdit();
+  openModal();
+});
+
+emptySemesterLink.addEventListener("click", () => openSemesterModal());
 
 // Tap outside the menu (or pick an option) -> close it
 document.addEventListener("click", (e) => {
@@ -2885,6 +2943,8 @@ function renderList() {
   const done = itemsForFilter().filter((i) => i.done).sort((a, b) => getDue(b) - getDue(a));
   const total = Object.values(groups).reduce((n, g) => n + g.length, 0);
   emptyMsg.classList.toggle("hidden", total + done.length > 0);
+  // "Set your semester first": only when the list is empty AND no semester
+  emptySemesterLink.classList.toggle("hidden", !(total + done.length === 0 && !semester));
 
   for (const [name, list] of Object.entries(groups)) {
     if (list.length === 0) continue;
@@ -3384,45 +3444,16 @@ setInterval(render, 60 * 1000);
 // so re-render when the viewport crosses the phone breakpoint.
 window.matchMedia("(max-width: 699px)").addEventListener("change", render);
 
-// ---------- App tour (Settings > Help > Replay app tour) ----------
-// 4 spotlight steps: header week pill, + button, calendar tab, settings gear.
-// A rounded ring highlights the target; a small card explains it. Skip closes
-// instantly; the phone back gesture also exits any tour step.
+// ---------- App tour: 4 full-screen slides ----------
+// Each slide: icon, short title, one line. Dots at the bottom, "Skip" top
+// right, "Next" / "Get started" at the bottom. Swiping works too.
+// "Get started" opens Settings so the user can set their semester.
+// Shown once on first open (localStorage), replayable from Settings > Help.
 const TOUR_KEY = "assignmentTrackerTourDone";
-
-const TOUR_STEPS = [
-  {
-    selector: "#header-week",
-    fallback: ".app-header",
-    title: "Your week, always visible",
-    text: "Once you set your semester, today's teaching week shows right here.",
-  },
-  {
-    selector: "#fab",
-    title: "Add assignments",
-    text: "Tap + to type one yourself, or let the AI read a WhatsApp message, PDF or photo.",
-  },
-  {
-    selector: "#tab-calendar",
-    title: "Calendar view",
-    text: "See every deadline on a month grid — with week numbers once your semester is set.",
-  },
-  {
-    selector: "#semester-btn",
-    title: "Settings",
-    text: "Set your semester, subject colors and calendar reminders here anytime.",
-  },
-];
+const TOUR_COUNT = tourSlides.length;
 
 let tourStep = -1;
-
-function tourTarget(step) {
-  if (!step) return null;
-  const el =
-    document.querySelector(step.selector) ||
-    (step.fallback ? document.querySelector(step.fallback) : null);
-  return el;
-}
+let tourSwipeStartX = null;
 
 function startTour() {
   closeSemesterModal();
@@ -3430,66 +3461,88 @@ function startTour() {
   tourOverlay.classList.remove("hidden");
   document.body.style.overflow = "hidden";
   pushLayer("tour");
-  showTourStep();
+  showTourStep(false);
 }
 
-function endTour() {
+function endTour(openSettings) {
   if (tourStep === -1) return;
   tourStep = -1;
   tourOverlay.classList.add("hidden");
   document.body.style.overflow = "";
   localStorage.setItem(TOUR_KEY, "1");
   popTo("tour");
+  if (openSettings) openSemesterModal();
 }
 
-function showTourStep() {
-  const step = TOUR_STEPS[tourStep];
-  const target = tourTarget(step);
-  if (!target) {
-    endTour();
-    return;
+function showTourStep(animate) {
+  // Show only the current slide (show/hide keeps layout trivially correct on
+  // every engine — no transform math, no compositor timing)
+  tourSlides.forEach((slide, i) => {
+    slide.classList.toggle("active-slide", i === tourStep);
+  });
+
+  // Button label: "Get started" on the last slide
+  tourNext.textContent = tourStep === TOUR_COUNT - 1 ? "Get started" : "Next";
+
+  // Dots: one per slide, current one wide and dark; tapping jumps
+  tourDots.innerHTML = "";
+  for (let i = 0; i < TOUR_COUNT; i++) {
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.className = "tour-dot" + (i === tourStep ? " current" : "");
+    dot.setAttribute("aria-label", `Go to slide ${i + 1}`);
+    dot.addEventListener("click", () => {
+      const backwards = i < tourStep;
+      tourStep = i;
+      showTourStep(!backwards);
+    });
+    tourDots.append(dot);
   }
 
-  // Spotlight ring around the target
-  const pad = 8;
-  const rect = target.getBoundingClientRect();
-  const top = Math.max(4, rect.top - pad);
-  const bottom = Math.min(window.innerHeight - 4, rect.bottom + pad);
-  const left = Math.max(4, rect.left - pad);
-  const right = Math.min(window.innerWidth - 4, rect.right + pad);
-  tourRing.style.top = `${top}px`;
-  tourRing.style.left = `${left}px`;
-  tourRing.style.width = `${Math.max(0, right - left)}px`;
-  tourRing.style.height = `${Math.max(0, bottom - top)}px`;
-
-  // Card: below the ring when it fits, otherwise above
-  tourTitle.textContent = step.title;
-  tourText.textContent = step.text;
-  tourProgress.textContent = `${tourStep + 1} of ${TOUR_STEPS.length}`;
-  tourNext.textContent = tourStep === TOUR_STEPS.length - 1 ? "Finish" : "Next";
-  tourCard.style.visibility = "hidden";
-  requestAnimationFrame(() => {
-    const cardH = tourCard.offsetHeight;
-    let top2 = bottom + 12;
-    if (top2 + cardH > window.innerHeight - 8) top2 = Math.max(8, top - cardH - 12);
-    tourCard.style.top = `${top2}px`;
-    tourCard.style.visibility = "visible";
-  });
+  // Gentle slide-in animation on the new slide (not on swipes: the finger
+  // already carried the motion)
+  if (animate) {
+    const slide = tourSlides[tourStep];
+    if (slide) {
+      slide.classList.remove("slide-in");
+      void slide.offsetWidth; // restart the animation
+      slide.classList.add("slide-in");
+    }
+  }
 }
 
 replayTourBtn.addEventListener("click", startTour);
+
 tourNext.addEventListener("click", () => {
-  if (tourStep === TOUR_STEPS.length - 1) {
-    endTour();
+  if (tourStep >= TOUR_COUNT - 1) {
+    endTour(true); // "Get started" -> open Settings to set the semester
   } else {
     tourStep++;
-    showTourStep();
+    showTourStep(true);
   }
 });
-tourSkip.addEventListener("click", endTour);
 
-// First visit: offer the tour once
-if (!localStorage.getItem(TOUR_KEY) && items.length === 0) {
+tourSkip.addEventListener("click", () => endTour(false));
+
+// Swipes: horizontal drag on the track moves between slides. A drag shorter
+// than 40px (or mostly vertical, e.g. a scroll attempt) does nothing.
+tourTrack.addEventListener("touchstart", (e) => {
+  tourSwipeStartX = e.touches[0].clientX;
+}, { passive: true });
+
+tourTrack.addEventListener("touchend", (e) => {
+  if (tourSwipeStartX === null) return;
+  const dx = (e.changedTouches[0].clientX || 0) - tourSwipeStartX;
+  tourSwipeStartX = null;
+  if (Math.abs(dx) >= 40) {
+    if (dx < 0 && tourStep < TOUR_COUNT - 1) tourStep++;
+    else if (dx > 0 && tourStep > 0) tourStep--;
+  }
+  showTourStep(false);
+});
+
+// First open: show the tour once (only remembered visitors skip it)
+if (!localStorage.getItem(TOUR_KEY)) {
   setTimeout(startTour, 600);
 }
 

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=26" />
+  <link rel="stylesheet" href="style.css?v=27.1" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -49,6 +49,24 @@
       </div>
     </header>
 
+    <!-- Compact sticky header: appears while scrolled down — small logo,
+         week pill (or "Set your semester" link) and the gear, never cut off -->
+    <div class="compact-header hidden" id="compact-header">
+      <h2 class="app-name app-name-compact"><span class="logo-highlight">Due</span>Due</h2>
+      <div class="compact-header-center">
+        <span id="compact-week" class="week-pill hidden"></span>
+        <button id="compact-set-semester-link" class="set-semester-link hidden" type="button">Set your semester</button>
+      </div>
+      <button id="compact-settings-btn" class="gear-btn" type="button" title="My semester"
+        aria-label="My semester and subject settings">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+          stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+      </button>
+    </div>
+
     <main>
       <!-- ===== List view ===== -->
       <section id="view-list">
@@ -56,7 +74,24 @@
         <div class="filter-row" id="filter-row"></div>
         <p id="filter-active-note" class="filter-active-note hidden"></p>
         <div id="grouped-list"></div>
-        <p id="empty-msg" class="hidden empty">Nothing here yet — tap <strong>+</strong> to add your first assignment!</p>
+        <!-- Empty state (no assignments yet): friendly card with two ways to start -->
+        <div id="empty-msg" class="empty-card hidden">
+          <div class="empty-card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor"
+              stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3.5" y="5" width="17" height="15.5" rx="2"/>
+              <path d="M8 2.5v4M16 2.5v4M3.5 10.5h17"/>
+              <path d="M8.5 15l2.2 2.2 4.8-4.8"/>
+            </svg>
+          </div>
+          <h3 class="empty-card-title">Add your first deadline</h3>
+          <p class="empty-card-text">Upload an assignment brief or paste your lecturer's message</p>
+          <div class="empty-card-buttons">
+            <button type="button" id="empty-ai-btn" class="btn empty-btn-ai">✨ Add with AI</button>
+            <button type="button" id="empty-type-btn" class="btn empty-btn-type">Type it myself</button>
+          </div>
+          <button type="button" id="empty-semester-link" class="empty-semester-link hidden">Set your semester first</button>
+        </div>
       </section>
 
       <!-- ===== Calendar view ===== -->
@@ -93,7 +128,7 @@
         </div>
       </section>
     </main>
-    <footer class="version-footer" id="version-footer">v26</footer>
+    <footer class="version-footer" id="version-footer">v27</footer>
   </div>
 
   <!-- Fixed bottom navigation: List | + | Calendar, equal thirds -->
@@ -189,8 +224,19 @@
 
         <button type="button" id="sem-upload-btn" class="sem-upload-card"
           title="Upload your university's academic calendar (PDF or a photo)">
-          <span class="sem-upload-icon" aria-hidden="true">✨</span>
-          <span class="sem-upload-text">Upload academic calendar — AI finds your weeks</span>
+          <span class="sem-upload-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+              stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 15V3"/>
+              <path d="m7 8 5-5 5 5"/>
+              <path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/>
+            </svg>
+          </span>
+          <span class="sem-upload-text">
+            <span class="sem-upload-title">Upload academic calendar</span>
+            <span class="sem-upload-sub">PDF, image or screenshot · AI finds your weeks</span>
+          </span>
+          <span class="sem-upload-btn">Upload</span>
         </button>
         <input type="file" id="sem-upload-input" class="hidden" accept=".pdf,image/*" />
 
@@ -276,7 +322,7 @@
       <div class="settings-group">
         <div class="settings-group-title">Subjects</div>
         <div class="sem-subjects" id="sem-subjects">
-          <div class="sem-subjects-list" id="sem-subjects-list"></div>
+          <div class="settings-list sem-subjects-list" id="sem-subjects-list"></div>
           <p class="sem-subjects-empty hidden" id="sem-subjects-empty">
             No subjects yet — add an assignment first.
           </p>
@@ -298,17 +344,67 @@
     </div>
   </div>
 
-  <!-- ===== App tour: spotlight + step card ===== -->
+  <!-- ===== App tour: 4 full-screen slides, dots + Skip + Next / Get started ===== -->
   <div id="tour-overlay" class="tour-overlay hidden" aria-hidden="true">
-    <div id="tour-ring" class="tour-ring" aria-hidden="true"></div>
-    <div id="tour-card" class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title">
-      <div class="tour-head">
-        <h3 id="tour-title"></h3>
-        <button type="button" class="icon-btn" id="tour-skip" aria-label="Skip tour">✕</button>
+    <div class="tour-screen" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+      <button type="button" class="tour-skip-btn" id="tour-skip">Skip</button>
+
+      <div class="tour-track" id="tour-track">
+        <div class="tour-slide" data-slide="0">
+          <div class="tour-slide-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor"
+              stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3.5" y="5" width="17" height="15.5" rx="2"/>
+              <path d="M8 2.5v4M16 2.5v4M3.5 10.5h17"/>
+              <circle cx="12" cy="15" r="2.2"/>
+              <path d="M12 17.2v.01M12 12.8v.01"/>
+            </svg>
+          </div>
+          <h3 class="tour-slide-title">Never miss a deadline</h3>
+          <p class="tour-slide-text">All your assignments in one calm place.</p>
+        </div>
+        <div class="tour-slide" data-slide="1">
+          <div class="tour-slide-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor"
+              stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 15V4m0 0L8 8m4-4 4 4"/>
+              <path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/>
+              <path d="M15.5 18.5h.01M18.5 16.5h.01"/>
+            </svg>
+          </div>
+          <h3 class="tour-slide-title">Drop any file, AI does the rest</h3>
+          <p class="tour-slide-text">PDF, Word, PPT, screenshots or your lecturer's message.</p>
+        </div>
+        <div class="tour-slide" data-slide="2">
+          <div class="tour-slide-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor"
+              stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3.5" y="5" width="17" height="15.5" rx="2"/>
+              <path d="M8 2.5v4M16 2.5v4M3.5 10.5h17"/>
+              <path d="M8 14.5h2M8 17.5h5"/>
+            </svg>
+          </div>
+          <h3 class="tour-slide-title">Set your semester</h3>
+          <p class="tour-slide-text">So "Week 10" turns into a real date.</p>
+        </div>
+        <div class="tour-slide" data-slide="3">
+          <div class="tour-slide-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor"
+              stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8.5a5.5 5.5 0 0 0-11 0c0 5.5-2.5 7-2.5 7h16s-2.5-1.5-2.5-7"/>
+              <path d="M10.3 19.5a2 2 0 0 0 3.4 0"/>
+              <path d="M12 3V1.5M4.6 5.1 3.5 4M19.4 5.1 20.5 4"/>
+            </svg>
+          </div>
+          <h3 class="tour-slide-title">Remind yourself and your group</h3>
+          <p class="tour-slide-text">Phone reminders and one-tap WhatsApp.</p>
+        </div>
       </div>
-      <p id="tour-text"></p>
-      <div class="tour-progress" id="tour-progress"></div>
-      <button type="button" class="btn primary" id="tour-next">Next</button>
+
+      <h3 id="tour-title" class="hidden">Welcome to DueDue</h3>
+
+      <div class="tour-dots" id="tour-dots" aria-hidden="true"></div>
+      <button type="button" class="btn primary tour-next-btn" id="tour-next">Next</button>
     </div>
   </div>
 
@@ -447,7 +543,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=26"></script>
+  <script src="app.js?v=27.1"></script>
   <script>
     // Register the service worker so DueDue works offline and is installable.
     if ("serviceWorker" in navigator) {
