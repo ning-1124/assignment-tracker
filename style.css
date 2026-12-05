@@ -198,6 +198,78 @@ button:focus-visible,
   color: var(--text);
 }
 
+/* ---- Subject filter chips (List tab, under the header) ---- */
+/* One horizontally scrolling row: "All" first, then one chip per subject */
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0 6px;
+  margin: 0 -16px 6px;
+  padding-left: 16px;
+  padding-right: 16px;
+  scrollbar-width: none; /* Firefox */
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+}
+
+.filter-row::-webkit-scrollbar {
+  display: none;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: var(--weight-medium);
+  border: none;
+  border-radius: 999px;
+  padding: 5px 12px;
+  background: var(--chip-bg);
+  color: var(--chip-text);
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  scroll-snap-align: start;
+}
+
+.filter-chip .subject-dot {
+  width: 8px;
+  height: 8px;
+}
+
+.filter-chip:hover {
+  background: #EBEBEB;
+  color: var(--text);
+}
+
+/* Selected chip: black with white text (the dot keeps its subject color) */
+.filter-chip.selected {
+  background: var(--text);
+  color: #FFFFFF;
+}
+
+/* "Showing KOB3201 only · Clear" line shown while a filter is on */
+.filter-active-note {
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin: 0 0 10px;
+}
+
+.filter-clear-btn {
+  border: none;
+  background: none;
+  padding: 0 0 0 4px;
+  font: inherit;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 /* ---- Bottom navigation: flat white bar, thin top line ---- */
 .bottom-nav {
   position: fixed;

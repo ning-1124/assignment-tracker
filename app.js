@@ -18,6 +18,8 @@ const viewList = document.getElementById("view-list");
 const viewCalendar = document.getElementById("view-calendar");
 const groupedList = document.getElementById("grouped-list");
 const emptyMsg = document.getElementById("empty-msg");
+const filterRow = document.getElementById("filter-row");
+const filterActiveNote = document.getElementById("filter-active-note");
 
 const fab = document.getElementById("fab");
 const modalOverlay = document.getElementById("modal-overlay");
@@ -209,7 +211,13 @@ function loadUiState() {
 function saveUiState() {
   localStorage.setItem(
     UI_STATE_KEY,
-    JSON.stringify({ tab: activeTab, calYear, calMonth, selectedDay })
+    JSON.stringify({
+      tab: activeTab,
+      calYear,
+      calMonth,
+      selectedDay,
+      subjectFilter: subjectFilter || null, // last chosen subject filter
+    })
   );
 }
 
@@ -290,6 +298,7 @@ let calMonth = uiState.calMonth;
 let selectedDay = uiState.selectedDay || null; // {year, month, day} or null
 let doneCollapsed = true;
 let highlightedId = null; // tapped card -> tint calendar days up to its due date
+let subjectFilter = uiState.subjectFilter || null; // null = show all subjects
 
 // ---------- Phone back gesture / back button ----------
 // Every popup, menu and in-app navigation step pushes a history entry, so the
@@ -2140,9 +2149,80 @@ function highlightItem(id) {
   renderCalendar();
 }
 
+// ---------- Subject filter ----------
+// subjectFilter holds a normalized subject code, or null for "All".
+// itemsForFilter() is the single source of truth: the List, Calendar and
+// Coming up all draw from it, so the filter applies everywhere at once.
+function itemsForFilter() {
+  if (!subjectFilter) return items;
+  return items.filter((i) => normalizeSubject(i.subject) === subjectFilter);
+}
+
+function setSubjectFilter(subject) {
+  // null = "All"; tapping the selected subject again also clears it
+  const next = subjectFilter === subject ? null : subject;
+  if (next === subjectFilter) return;
+  subjectFilter = next;
+  saveUiState();
+  render();
+}
+
+function renderFilterRow() {
+  filterRow.innerHTML = "";
+  const subjects = [...new Set(items.map((i) => normalizeSubject(i.subject)))];
+
+  // A remembered filter whose subject no longer exists falls back to "All"
+  if (subjectFilter && !subjects.includes(subjectFilter)) subjectFilter = null;
+
+  const makeChip = (key, label, dotColor, notDoneCount) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "filter-chip";
+    if (subjectFilter === key) chip.classList.add("selected");
+    chip.setAttribute("aria-pressed", String(subjectFilter === key));
+    if (dotColor) {
+      const dot = document.createElement("span");
+      dot.className = "subject-dot";
+      dot.style.background = dotColor;
+      chip.append(dot);
+    }
+    const text = document.createElement("span");
+    text.textContent =
+      key === null ? "All" : `${label} · ${notDoneCount}`;
+    chip.append(text);
+    chip.addEventListener("click", () => setSubjectFilter(key));
+    return chip;
+  };
+
+  filterRow.append(makeChip(null, "All", null, 0));
+  subjects.forEach((s) => {
+    const notDone = items.filter(
+      (i) => normalizeSubject(i.subject) === s && !i.done
+    ).length;
+    filterRow.append(makeChip(s, subjectLabel(s), subjectColor(s), notDone));
+  });
+
+  // "Showing KOB3201 only · Clear" above the list while a filter is on
+  if (subjectFilter) {
+    filterActiveNote.classList.remove("hidden");
+    filterActiveNote.innerHTML = "";
+    filterActiveNote.append(
+      document.createTextNode(`Showing ${subjectLabel(subjectFilter)} only · `)
+    );
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "filter-clear-btn";
+    clearBtn.textContent = "Clear";
+    clearBtn.addEventListener("click", () => setSubjectFilter(null));
+    filterActiveNote.append(clearBtn);
+  } else {
+    filterActiveNote.classList.add("hidden");
+  }
+}
+
 // ---------- List tab: grouped ----------
 function groupItems() {
-  const notDone = items.filter((i) => !i.done);
+  const notDone = itemsForFilter().filter((i) => !i.done);
 
   // "Next 7 days" = due within the next 7 days from now, overdue items included
   const endOf7Days = new Date();
@@ -2161,9 +2241,10 @@ function groupItems() {
 }
 
 function renderList() {
+  renderFilterRow();
   groupedList.innerHTML = "";
   const groups = groupItems();
-  const done = items.filter((i) => i.done).sort((a, b) => getDue(b) - getDue(a));
+  const done = itemsForFilter().filter((i) => i.done).sort((a, b) => getDue(b) - getDue(a));
   const total = Object.values(groups).reduce((n, g) => n + g.length, 0);
   emptyMsg.classList.toggle("hidden", total + done.length > 0);
 
@@ -2240,7 +2321,8 @@ function renderCalendar() {
   const totalSlots = Math.ceil((leadingBlanks + daysInMonth) / 7) * 7;
 
   // Highlighted card -> tint days from today to its due date with its subject color
-  const highlighted = items.find((i) => i.id === highlightedId && !i.done);
+  const visibleItems = itemsForFilter();
+  const highlighted = visibleItems.find((i) => i.id === highlightedId && !i.done);
   const today = todayStr();
 
   for (let slot = 0; slot < totalSlots; slot++) {
@@ -2279,8 +2361,8 @@ function renderCalendar() {
     num.textContent = d;
     cell.append(num);
 
-    const openItems = items.filter((i) => dayKey(i.date) === key && !i.done);
-    const doneItems = items.filter((i) => dayKey(i.date) === key && i.done);
+    const openItems = visibleItems.filter((i) => dayKey(i.date) === key && !i.done);
+    const doneItems = visibleItems.filter((i) => dayKey(i.date) === key && i.done);
     if (openItems.length > 0) {
       cell.classList.add("has-items");
       // Short colored line(s) under the number, one per subject (max 3)
@@ -2337,7 +2419,7 @@ function renderCalendar() {
 // "Coming up": next 5 not-done items by due date, always under the calendar
 function renderComingUp() {
   calComingUpList.innerHTML = "";
-  const upcoming = items
+  const upcoming = itemsForFilter()
     .filter((i) => !i.done)
     .sort((a, b) => getDue(a) - getDue(b))
     .slice(0, 5);
@@ -2508,7 +2590,7 @@ document.addEventListener("keydown", (e) => {
 
 function showDayPanel({ year, month, day }) {
   const key = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-  const dayItems = items
+  const dayItems = itemsForFilter()
     .filter((i) => dayKey(i.date) === key)
     .sort((a, b) => getDue(a) - getDue(b));
 
