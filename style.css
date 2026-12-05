@@ -74,6 +74,9 @@ body {
   /* Calendar grid lines */
   --cal-line: #EEEEEE;
 
+  /* Calendar day-chips: flat subject-color fill, no border */
+  --cal-chip-border: none;
+
   /* Section titles */
   --section-title-color: #8A8A8A;
   --section-title-weight: 500;
@@ -117,6 +120,9 @@ body.theme-bold {
 
   /* Calendar grid lines: darker */
   --cal-line: #CFCFCF;
+
+  /* Calendar day-chips: black outline, matching the bold cards */
+  --cal-chip-border: 1px solid #1A1A1A;
 
   /* Section titles: bolder, darker */
   --section-title-color: #1A1A1A;
@@ -1065,7 +1071,7 @@ main {
 
 /* Day cell: the number, bounded by the thin grid lines */
 .cal-day {
-  min-height: 46px;
+  min-height: 64px;
   border-radius: 0;
   padding: 5px 2px 4px;
   font-size: 0.82rem;
@@ -1310,7 +1316,7 @@ textarea:focus {
 
 /* Day cell: just the number, no box */
 .cal-day {
-  min-height: 46px;
+  min-height: 64px;
   border-radius: 12px;
   padding: 5px 2px 4px;
   font-size: 0.82rem;
@@ -1366,14 +1372,38 @@ textarea:focus {
   opacity: 1;
 }
 
-/* Days with items: short subject-color line(s) under the number */
-.cal-marks {
+/* Days with items: small title chips under the number, one per item
+   (max 2, "+N" for the rest), each filled with its subject's color */
+.cal-chips {
   display: flex;
+  flex-direction: column;
   gap: 3px;
   align-items: center;
-  justify-content: center;
+  width: 100%;
+  min-width: 0;
 }
 
+.cal-chip {
+  max-width: 100%;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: var(--cal-chip-border);
+  font-size: 0.56rem;
+  font-weight: var(--weight-medium);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* "+N" when more items are due that day than chips shown */
+.cal-more {
+  font-size: 0.55rem;
+  color: var(--muted);
+  line-height: 1.2;
+}
+
+/* Keep the old solid line class working for the plan-step mark */
 .cal-mark {
   width: 10px;
   height: 3px;

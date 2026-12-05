@@ -3129,42 +3129,52 @@ function renderCalendar() {
     });
     if (openItems.length > 0) {
       cell.classList.add("has-items");
-      // Short colored line(s) under the number, one per subject (max 3)
-      const marks = document.createElement("div");
-      marks.className = "cal-marks";
-      const colors = [...new Set(openItems.map((i) => subjectColor(i.subject)))].slice(0, 3);
-      colors.forEach((c) => {
-        const mark = document.createElement("span");
-        mark.className = "cal-mark";
-        mark.style.background = c;
-        marks.append(mark);
+      // Up to 2 small title chips in the subject's color ("Kuiz 2",
+      // "Laporan"), "+N" when more are due that day, then the plan-step mark
+      const chips = document.createElement("div");
+      chips.className = "cal-chips";
+      const MAX_CHIPS = 2;
+      openItems.slice(0, MAX_CHIPS).forEach((i) => {
+        const chip = document.createElement("span");
+        chip.className = "cal-chip";
+        const color = subjectColor(i.subject);
+        chip.style.background = color;
+        chip.style.color = readableTextOn(color);
+        chip.textContent = calChipLabel(i);
+        chips.append(chip);
       });
+      if (openItems.length > MAX_CHIPS) {
+        const more = document.createElement("span");
+        more.className = "cal-more";
+        more.textContent = `+${openItems.length - MAX_CHIPS}`;
+        chips.append(more);
+      }
       const stepCount = daySteps.filter((d) => !d.step.done).length;
       if (stepCount > 0) {
         const stepMark = document.createElement("span");
         stepMark.className = "cal-mark cal-mark-step";
         stepMark.style.borderColor = subjectColor(daySteps[0].item.subject);
         stepMark.textContent = "✓";
-        marks.append(stepMark);
+        chips.append(stepMark);
       }
       const titles = openItems.map((i) => `${subjectLabel(i.subject)} · ${i.title}`);
       daySteps.forEach((d) => {
         titles.push(`${subjectLabel(d.item.subject)} · step: ${d.step.title}`);
       });
-      marks.title = titles.join("\n");
-      cell.append(marks);
+      chips.title = titles.join("\n");
+      cell.append(chips);
     } else if (daySteps.length > 0) {
       // A day with only steps (no due item): a small hollow square
       cell.classList.add("has-items");
-      const marks = document.createElement("div");
-      marks.className = "cal-marks";
+      const chips = document.createElement("div");
+      chips.className = "cal-chips";
       const stepMark = document.createElement("span");
       stepMark.className = "cal-mark cal-mark-step";
       stepMark.style.borderColor = subjectColor(daySteps[0].item.subject);
       stepMark.textContent = "✓";
-      marks.append(stepMark);
-      marks.title = daySteps.map((d) => `${subjectLabel(d.item.subject)} · step: ${d.step.title}`).join("\n");
-      cell.append(marks);
+      chips.append(stepMark);
+      chips.title = daySteps.map((d) => `${subjectLabel(d.item.subject)} · step: ${d.step.title}`).join("\n");
+      cell.append(chips);
     } else if (doneItems.length > 0) {
       cell.classList.add("has-done");
     }
