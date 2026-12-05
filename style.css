@@ -489,6 +489,19 @@ main {
   word-wrap: break-word;
 }
 
+/* Source summary on an expanded card (AI-added items only) */
+.item-summary {
+  padding-top: 4px;
+  border-top: 1px dashed var(--line);
+}
+
+.item-summary-from {
+  font-size: 0.7rem;
+  color: var(--muted);
+  margin-top: 2px;
+  word-wrap: break-word;
+}
+
 .item-actions-row {
   display: flex;
   gap: 2px;
@@ -1376,6 +1389,35 @@ textarea:focus {
   color: var(--muted);
 }
 
+/* "What this file says": the AI's short summary of the source */
+.ai-summary-box {
+  background: var(--accent-soft);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  margin: 0 0 12px;
+}
+
+.ai-summary-title {
+  margin: 0 0 4px;
+  font-size: 0.72rem;
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--chip-text);
+}
+
+.ai-summary-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.ai-summary-list li + li {
+  margin-top: 2px;
+}
+
 .ai-preview-list {
   list-style: none;
   margin: 0 0 4px;
@@ -1430,6 +1472,18 @@ textarea:focus {
   margin: 0;
   accent-color: var(--text);
   cursor: pointer;
+}
+
+/* "Update: 30 Nov → 7 Dec" badge in the AI preview */
+.ai-update-badge {
+  font-size: 0.6rem;
+  font-weight: var(--weight-medium);
+  background: var(--green-soft);
+  color: var(--green);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Duplicate badge in the AI preview */

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20" />
+  <link rel="stylesheet" href="style.css?v=21" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -88,7 +88,7 @@
         </div>
       </section>
     </main>
-    <footer class="version-footer" id="version-footer">v20</footer>
+    <footer class="version-footer" id="version-footer">v21</footer>
   </div>
 
   <!-- Fixed bottom navigation: List | + | Calendar, equal thirds -->
@@ -280,6 +280,10 @@
       <!-- Step 3: review the found items -->
       <div id="ai-step-review" class="hidden">
         <p id="ai-review-msg" class="ai-review-msg">Almost there! Check these before saving:</p>
+        <div id="ai-summary-box" class="ai-summary-box hidden">
+          <p class="ai-summary-title">What this file says</p>
+          <ul id="ai-summary-list" class="ai-summary-list"></ul>
+        </div>
         <p id="ai-pdf-note" class="ai-pdf-note hidden"></p>
         <ul id="ai-preview-list" class="ai-preview-list"></ul>
         <div class="form-buttons">
@@ -290,7 +294,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=20"></script>
+  <script src="app.js?v=21"></script>
   <script>
     // Register the service worker so DueDue works offline and is installable.
     if ("serviceWorker" in navigator) {

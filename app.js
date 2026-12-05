@@ -50,6 +50,8 @@ const aiTextArea = document.getElementById("ai-text");
 const aiFindBtn = document.getElementById("ai-find-btn");
 const aiCancelBtn = document.getElementById("ai-cancel-btn");
 const aiReviewMsg = document.getElementById("ai-review-msg");
+const aiSummaryBox = document.getElementById("ai-summary-box");
+const aiSummaryList = document.getElementById("ai-summary-list");
 const aiPreviewList = document.getElementById("ai-preview-list");
 const aiBackBtn = document.getElementById("ai-back-btn");
 const aiAddBtn = document.getElementById("ai-add-btn");
@@ -761,6 +763,19 @@ function createCard(item) {
     notesEl.textContent = item.notes;
     details.append(notesEl);
   }
+  // Summary of the source this deadline came from (AI-added items only)
+  if (item.summary) {
+    const sumEl = document.createElement("div");
+    sumEl.className = "notes item-summary";
+    sumEl.textContent = item.summary;
+    details.append(sumEl);
+    if (item.source_file || item.source_text) {
+      const fromEl = document.createElement("div");
+      fromEl.className = "item-summary-from";
+      fromEl.textContent = `From: ${item.source_file || "pasted message"}`;
+      details.append(fromEl);
+    }
+  }
 
   // Small text buttons: Remind (popover), Edit, Delete (red)
   const actionsRow = document.createElement("div");
@@ -1279,6 +1294,13 @@ aiBackBtn.addEventListener("click", () => {
 // ---------- AI popup: shared send flow (paste, PDF, images, files) ----------
 const MAX_AI_TEXT = 60000; // cap very long extracted text (e.g. handbooks)
 const MAX_FILE_MB = 20; // friendly size limit for uploads
+// Source text kept with each deadline added from a message/file (the next
+// feature will use it)
+const MAX_SOURCE_CHARS = 15000;
+
+// The text + file name behind the current AI results, saved with every
+// deadline added from them. Reset whenever a new search starts.
+let aiSource = { text: "", fileName: "" };
 
 // "Week 4" / "Minggu 4" in the text: needs the semester dates to resolve.
 // Matches a word boundary so "Weekday" doesn't count.
@@ -1321,6 +1343,12 @@ async function sendToAi(payload) {
   showAiStep("loading");
   aiLoadingText.textContent = "Reading your message...";
   aiFindBtn.disabled = true;
+  // Remember the source behind these results: the pasted/extracted text (up
+  // to 15k chars) and the file name, saved with each deadline added from them.
+  aiSource = {
+    text: (payload.text || "").slice(0, MAX_SOURCE_CHARS),
+    fileName: aiSelectedFile ? aiSelectedFile.name : "",
+  };
   try {
     // text/plain, not application/json: Apps Script accepts it without CORS preflight
     const body = { ...payload, today: todayStr() };
@@ -1333,11 +1361,21 @@ async function sendToAi(payload) {
     if (!res.ok) throw new Error(`Server replied ${res.status}`);
     const data = await res.json();
     if (data.error) throw new Error(data.error);
-    if (!Array.isArray(data) || data.length === 0) {
+    // New reply: {"summary":[...], "deadlines":[...], "source_text":"..."}.
+    // Old deployments still return a plain array — both are accepted.
+    const summary = Array.isArray(data.summary)
+      ? data.summary.filter((s) => typeof s === "string" && s.trim()).slice(0, 5)
+      : [];
+    const found = Array.isArray(data) ? data : data.deadlines;
+    if (!Array.isArray(found) || found.length === 0) {
       showAiError("No deadlines found in that message. Try pasting more of it, or check the wording.");
       return;
     }
-    renderAiPreview(data);
+    // Server-converted files: the extracted text comes back with the results
+    if (typeof data.source_text === "string" && data.source_text) {
+      aiSource.text = data.source_text.slice(0, MAX_SOURCE_CHARS);
+    }
+    renderAiPreview(found, summary);
     if (payload.text && payload.text.length >= MAX_AI_TEXT) {
       aiPdfNote.textContent =
         "The text was very long, so only the first 60,000 characters were checked. Deadlines later in the document may be missing.";
@@ -1761,6 +1799,7 @@ document.addEventListener("paste", (e) => {
 function showAiError(message) {
   aiReviewMsg.textContent = message;
   aiPreviewList.innerHTML = "";
+  aiSummaryBox.classList.add("hidden");
   aiAddBtn.classList.add("hidden");
   aiPdfNote.classList.add("hidden");
   showAiStep("review");
@@ -1771,16 +1810,30 @@ function resetAiPdfState() {
   aiPdfName.textContent = "";
   aiPdfNote.classList.add("hidden");
   aiSelectedFile = null;
+  aiSource = { text: "", fileName: "" };
   renderFilePreview();
 }
 
-function renderAiPreview(found) {
+function renderAiPreview(found, summary) {
   aiReviewMsg.textContent =
     found.length === 1
       ? "Found 1 deadline — check it before saving:"
       : `Found ${found.length} deadlines — check them before saving:`;
   aiAddBtn.classList.remove("hidden");
   aiPreviewList.innerHTML = "";
+
+  // "What this file says": the AI's 3-5 bullet summary of the source
+  aiSummaryList.innerHTML = "";
+  if (summary && summary.length > 0) {
+    summary.forEach((line) => {
+      const li = document.createElement("li");
+      li.textContent = line.trim();
+      aiSummaryList.append(li);
+    });
+    aiSummaryBox.classList.remove("hidden");
+  } else {
+    aiSummaryBox.classList.add("hidden");
+  }
 
   found.forEach((raw, index) => {
     const item = normalizeAiItem(raw, index);
@@ -1806,12 +1859,34 @@ function normalizeAiItem(raw, index) {
   };
 }
 
+// "30 Nov" — short date for the "Update: 30 Nov → 7 Dec" badge
+function aiDateLabel(dateStr) {
+  const d = new Date(`${dateStr}T00:00:00`);
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+// An AI row updates an existing item when the subject matches and the title
+// is similar but the date differs — e.g. a lecturer moved a deadline.
+function findUpdatableItem(candidate) {
+  return items.find(
+    (existing) =>
+      normalizeSubject(existing.subject) === normalizeSubject(candidate.subject) &&
+      titleSimilar(existing.title, candidate.title) &&
+      (existing.date || "") !== (candidate.date || "")
+  );
+}
+
 function createAiPreviewRow(item, index) {
   const li = document.createElement("li");
   li.className = "ai-preview-item";
 
-  // Matches something already saved -> unchecked by default + labeled
-  const isDup = items.some((existing) => isDuplicateItem(existing, {
+  // Same subject + title but a different date -> an UPDATE of that item
+  const updateMatch = item.due_date
+    ? findUpdatableItem({ subject: item.subject, title: item.title, date: item.due_date })
+    : null;
+
+  // Exact match already saved -> unchecked by default + labeled
+  const isDup = !updateMatch && items.some((existing) => isDuplicateItem(existing, {
     subject: item.subject,
     title: item.title,
     date: item.due_date,
@@ -1831,7 +1906,9 @@ function createAiPreviewRow(item, index) {
   const check = document.createElement("input");
   check.type = "checkbox";
   check.className = "ai-check";
-  check.checked = !isDup && !isPast;
+  // An update is new info, so it's checked by default even though it matches
+  // an existing item
+  check.checked = !!updateMatch || (!isDup && !isPast);
 
   // Color hint: same square as real cards, from the same subject-hash
   const swatch = document.createElement("span");
@@ -1843,6 +1920,15 @@ function createAiPreviewRow(item, index) {
   headText.textContent = item.title || "Untitled";
 
   head.append(check, swatch, headText);
+
+  if (updateMatch) {
+    const badge = document.createElement("span");
+    badge.className = "ai-update-badge";
+    badge.textContent = `Update: ${aiDateLabel(updateMatch.date)} → ${aiDateLabel(item.due_date)}`;
+    badge.title = "Saving will move the existing deadline to the new date";
+    head.append(badge);
+    li.dataset.updateOf = updateMatch.id;
+  }
 
   if (isDup) {
     const badge = document.createElement("span");
@@ -1912,11 +1998,23 @@ function aiInput(index, name, value, placeholder) {
   return el;
 }
 
-// "Add selected" -> turn checked preview rows into normal items
+// "Add selected" -> turn checked preview rows into normal items; a row marked
+// as an update overwrites its existing item instead of adding a duplicate
 aiAddBtn.addEventListener("click", () => {
   const rows = [...aiPreviewList.querySelectorAll(".ai-preview-item")];
   let added = 0;
+  let updated = 0;
   let skippedDups = 0;
+
+  // Summary of the source, saved with every deadline added from it
+  const summaryLines = [...aiSummaryList.querySelectorAll("li")].map((li) =>
+    li.textContent.trim()
+  );
+  const sourceInfo = {
+    summary: summaryLines.join("\n"),
+    source_text: aiSource.text.slice(0, MAX_SOURCE_CHARS),
+    source_file: aiSource.fileName,
+  };
 
   rows.forEach((row) => {
     const check = row.querySelector(".ai-check");
@@ -1937,18 +2035,40 @@ aiAddBtn.addEventListener("click", () => {
       notes: get("notes").trim(),
     };
 
+    // The row was detected as a moved deadline -> update the existing item
+    // (keeps its id, done state and color) with the new fields
+    const updateOf = row.dataset.updateOf;
+    if (updateOf) {
+      const idx = items.findIndex((i) => i.id === updateOf);
+      if (idx !== -1) {
+        const old = items[idx];
+        // Keep the old date visible in notes unless the AI already noted it
+        const originallyNote = /^originally\s/i.test(candidate.notes)
+          ? ""
+          : `Originally ${aiDateLabel(old.date)}. `;
+        items[idx] = {
+          ...old,
+          ...candidate,
+          notes: (originallyNote + candidate.notes).trim(),
+          ...sourceInfo,
+        };
+        updated++;
+        return;
+      }
+    }
+
     // Never save an exact duplicate, even if the row was re-checked
     if (items.some((i) => isDuplicateItem(i, candidate))) {
       skippedDups++;
       return;
     }
 
-    items.push({ id: uid(), done: false, ...candidate });
+    items.push({ id: uid(), done: false, ...candidate, ...sourceInfo });
     added++;
   });
 
   closeAiModal();
-  if (added > 0) {
+  if (added > 0 || updated > 0) {
     saveItems();
     assignMissingSubjectColors(); // new subjects get the next free colors
     aiTextArea.value = "";
