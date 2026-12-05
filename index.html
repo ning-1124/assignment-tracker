@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=27.1" />
+  <link rel="stylesheet" href="style.css?v=28.1" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -112,6 +112,9 @@
         </div>
         <div class="cal-grid" id="cal-grid"></div>
 
+        <!-- Color legend: subject dot + code; taps filter by that subject -->
+        <div class="cal-legend hidden" id="cal-legend"></div>
+
         <div class="cal-coming-up" id="cal-coming-up">
           <h3 class="cal-coming-up-title">Coming up</h3>
           <ul id="cal-coming-up-list" class="card-list"></ul>
@@ -128,7 +131,7 @@
         </div>
       </section>
     </main>
-    <footer class="version-footer" id="version-footer">v27</footer>
+    <footer class="version-footer" id="version-footer">v28</footer>
   </div>
 
   <!-- Fixed bottom navigation: List | + | Calendar, equal thirds -->
@@ -543,7 +546,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=27.1"></script>
+  <script src="app.js?v=28.1"></script>
   <script>
     // Register the service worker so DueDue works offline and is installable.
     if ("serviceWorker" in navigator) {

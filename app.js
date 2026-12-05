@@ -98,6 +98,7 @@ const calBackBtn = document.getElementById("cal-back-btn");
 const calDayList = document.getElementById("cal-day-list");
 const calDayEmpty = document.getElementById("cal-day-empty");
 const calComingUp = document.getElementById("cal-coming-up");
+const calLegend = document.getElementById("cal-legend");
 const calComingUpList = document.getElementById("cal-coming-up-list");
 const calComingUpEmpty = document.getElementById("cal-coming-up-empty");
 const addAllBtn = document.getElementById("add-all-btn");
@@ -779,19 +780,21 @@ function createIconSvg(name) {
 }
 
 // ---------- Compact card ----------
-// Collapsed: ONE compact row — round check circle | subject dot + code + type,
-// bold one-line title below it | days-left number with a small label.
-// Tapping the card expands due date/time, full notes and Remind / Edit / Delete.
+// Collapsed: ONE compact row — top: color square + bold subject code + type
+// pill; bold title (max 2 lines); due date/time; one line of notes | days-left
+// number (28px) with a solid label | check circle far right. A 5px left stripe
+// is red when overdue, yellow when 3 days or less. Tapping the card expands
+// full notes, steps, Remind (bell), Edit and Delete.
 function createCard(item) {
   const li = document.createElement("li");
   li.className = "item";
 
-  // Overdue -> red number; due in 3 days or less -> yellow label
+  // Left stripe: red if overdue, yellow if 3 days or less
   const dueMs = getDue(item) - Date.now();
   if (!item.done && dueMs < 0) li.classList.add("due-red");
   else if (!item.done && dueMs <= 3 * 24 * 60 * 60 * 1000) li.classList.add("due-soon");
 
-  // Left: empty round check circle (light grey border)
+  // Far right: empty round check circle (light grey border)
   const checkBtn = document.createElement("button");
   checkBtn.className = "check-btn" + (item.done ? " checked" : "");
   checkBtn.textContent = "✓";
@@ -799,26 +802,40 @@ function createCard(item) {
   checkBtn.setAttribute("aria-label", `Mark "${item.title}" as ${item.done ? "not done" : "done"}`);
   checkBtn.addEventListener("click", () => toggleDone(item.id));
 
-  // Middle: small grey meta line, bold one-line title, hidden details
+  // Middle: top row (color square + bold code + type pill), title, due, notes
   const body = document.createElement("div");
   body.className = "item-body";
 
   const meta = document.createElement("div");
   meta.className = "item-meta";
-  const dot = document.createElement("span");
-  dot.className = "subject-dot";
-  dot.style.background = subjectColor(item.subject);
-  meta.append(dot, document.createTextNode(` ${subjectLabel(item.subject)}`));
-  if (item.type) meta.append(document.createTextNode(` · ${item.type}`));
+  const square = document.createElement("span");
+  square.className = "subject-square";
+  square.style.background = subjectColor(item.subject);
+  meta.append(square);
+  const codeEl = document.createElement("span");
+  codeEl.className = "item-subject";
+  codeEl.textContent = subjectLabel(item.subject);
+  meta.append(codeEl);
+  if (item.type) {
+    const typeEl = document.createElement("span");
+    typeEl.className = "item-type";
+    typeEl.textContent = item.type;
+    meta.append(typeEl);
+  }
 
   const titleEl = document.createElement("div");
   titleEl.className = "item-title";
   titleEl.textContent = item.title;
 
-  // Due date + time in grey under the title, visible on collapsed cards
+  // Due date + time in dark grey under the title, visible on collapsed cards
   const whenEl = document.createElement("div");
   whenEl.className = "item-when";
   whenEl.textContent = formatDue(item);
+
+  // Notes preview: one line with "…" on collapsed cards
+  const notesEl = document.createElement("div");
+  notesEl.className = "item-notes-preview";
+  notesEl.textContent = item.notes || "";
 
   // "2/5 steps" + thin progress bar, once steps are saved on the item
   const steps = Array.isArray(item.steps) ? item.steps : [];
@@ -836,9 +853,9 @@ function createCard(item) {
     fill.style.width = `${Math.round((doneCount / steps.length) * 100)}%`;
     bar.append(fill);
     stepsEl.append(stepsLabel, bar);
-    body.append(meta, titleEl, whenEl, stepsEl);
+    body.append(meta, titleEl, whenEl, notesEl, stepsEl);
   } else {
-    body.append(meta, titleEl, whenEl);
+    body.append(meta, titleEl, whenEl, notesEl);
   }
 
   const details = document.createElement("div");
@@ -885,16 +902,16 @@ function createCard(item) {
     details.append(helpBtn);
   }
 
-  // Small text buttons: Remind (popover), Edit, Delete (red)
+  // Icon buttons inside the expanded card: Remind (bell), Edit, Delete
   const actionsRow = document.createElement("div");
   actionsRow.className = "item-actions-row";
 
   const remindBtn = document.createElement("button");
   remindBtn.type = "button";
-  remindBtn.className = "text-btn";
-  remindBtn.textContent = "Remind";
+  remindBtn.className = "card-icon-btn";
   remindBtn.title = "Reminders";
   remindBtn.setAttribute("aria-label", `Reminders for "${item.title}"`);
+  remindBtn.append(createIconSvg("bell"));
   remindBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     openRemindMenu(remindBtn, item);
@@ -902,16 +919,18 @@ function createCard(item) {
 
   const editBtn = document.createElement("button");
   editBtn.type = "button";
-  editBtn.className = "text-btn";
-  editBtn.textContent = "Edit";
+  editBtn.className = "card-icon-btn";
+  editBtn.title = "Edit";
   editBtn.setAttribute("aria-label", `Edit "${item.title}"`);
+  editBtn.append(createIconSvg("pencil"));
   editBtn.addEventListener("click", () => startEdit(item.id));
 
   const deleteBtn = document.createElement("button");
   deleteBtn.type = "button";
-  deleteBtn.className = "text-btn danger";
-  deleteBtn.textContent = "Delete";
+  deleteBtn.className = "card-icon-btn card-icon-btn-danger";
+  deleteBtn.title = "Delete";
   deleteBtn.setAttribute("aria-label", `Delete "${item.title}"`);
+  deleteBtn.append(createIconSvg("trash"));
   deleteBtn.addEventListener("click", () => {
     if (confirm(`Delete "${item.title}"?`)) deleteItem(item.id);
   });
@@ -922,7 +941,7 @@ function createCard(item) {
   // Steps/progress come first in the body, then the expandable details
   body.append(details);
 
-  // Right: days left — bold number, small label under it
+  // Right: days left — big bold number with a solid label under it
   const due = document.createElement("div");
   due.className = "due-block";
   if (item.done) {
@@ -937,27 +956,26 @@ function createCard(item) {
     label.className = "due-label";
     const ms = getDue(item) - Date.now();
     if (ms < 0) {
-      // Overdue: "31d / late" in red
+      // Overdue: red "DAYS LATE" with white text
       const days = Math.floor(-ms / (24 * 60 * 60 * 1000));
-      big.textContent = days >= 1 ? `${days}d` : "late";
-      label.textContent = days >= 1 ? "late" : "";
-      if (days < 1) big.textContent = "late";
+      big.textContent = days >= 1 ? `${days}` : "!";
+      label.textContent = "DAYS LATE";
     } else if (ms < 60 * 60 * 1000) {
       const mins = Math.floor(ms / 60000);
       big.textContent = `${mins}`;
-      label.textContent = "min";
+      label.textContent = "MIN LEFT";
     } else if (ms < 24 * 60 * 60 * 1000) {
       const hours = Math.floor(ms / (60 * 60 * 1000));
       big.textContent = `${hours}`;
-      label.textContent = "h";
+      label.textContent = "H LEFT";
     } else {
       big.textContent = `${daysLeft(item)}`;
-      label.textContent = "days";
+      label.textContent = "DAYS LEFT";
     }
     due.append(big, label);
   }
 
-  li.append(checkBtn, body, due);
+  li.append(body, due, checkBtn);
 
   // Tap the card -> expand (only one card open at a time); tap again to
   // collapse. Buttons inside stop their own propagation.
@@ -2772,7 +2790,7 @@ function createCardSteps(item) {
   if (item.plan) {
     const copyBtn = document.createElement("button");
     copyBtn.type = "button";
-    copyBtn.className = "text-btn";
+    copyBtn.className = "card-copy-btn";
     copyBtn.textContent = "Copy for WhatsApp";
     copyBtn.title = "Copy the outline and who-does-what for the group chat";
     copyBtn.addEventListener("click", (e) => {
@@ -3024,14 +3042,15 @@ function renderCalendar() {
   const today = todayStr();
 
   for (let slot = 0; slot < totalSlots; slot++) {
-    // Every 7 day-slots, the row starts with the week-label cell
+    // Every 7 day-slots, the row starts with the week-label cell: tiny light
+    // grey "W14" text, no box; rows outside the teaching weeks stay empty
     if (slot % 7 === 0) {
       const monday = new Date(calYear, calMonth, 1 - leadingBlanks + slot);
       const mondayStr = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, "0")}-${String(monday.getDate()).padStart(2, "0")}`;
       const weekCell = document.createElement("div");
       weekCell.className = "cal-week-num";
       const w = semesterWeekOn(mondayStr);
-      if (w) weekCell.textContent = w.isBreak ? "Brk" : `W${w.week}`;
+      if (w && !w.isBreak) weekCell.textContent = `W${w.week}`;
       calGrid.append(weekCell);
     }
 
@@ -3145,7 +3164,32 @@ function renderCalendar() {
   }
 
   renderSubjects(); // subjects list lives in the settings popup now
+  renderCalLegend();
   renderComingUp();
+}
+
+// ---------- Calendar legend: which color is which subject ----------
+// Small row under the grid: colored dot + subject code each. Tapping one
+// filters by that subject (same filter as the List tab); the active one is
+// bold with a light grey background; tapping it again shows all.
+function renderCalLegend() {
+  if (!calLegend) return;
+  calLegend.innerHTML = "";
+  const subjects = [...new Set(items.map((i) => normalizeSubject(i.subject)))];
+  calLegend.classList.toggle("hidden", subjects.length === 0);
+
+  subjects.forEach((s) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "cal-legend-item" + (subjectFilter === s ? " active" : "");
+    btn.setAttribute("aria-pressed", String(subjectFilter === s));
+    const dot = document.createElement("span");
+    dot.className = "subject-dot";
+    dot.style.background = subjectColor(s);
+    btn.append(dot, document.createTextNode(subjectLabel(s)));
+    btn.addEventListener("click", () => setSubjectFilter(s));
+    calLegend.append(btn);
+  });
 }
 
 // "Coming up": next 5 not-done items by due date, always under the calendar
@@ -3392,6 +3436,7 @@ calBackBtn.addEventListener("click", backToComingUp);
 document.getElementById("cal-prev").addEventListener("click", () => {
   calMonth--;
   if (calMonth < 0) { calMonth = 11; calYear--; }
+  if (selectedDay) backToComingUp(); // never keep a day from another month
   saveUiState();
   renderCalendar();
 });
@@ -3399,6 +3444,7 @@ document.getElementById("cal-prev").addEventListener("click", () => {
 document.getElementById("cal-next").addEventListener("click", () => {
   calMonth++;
   if (calMonth > 11) { calMonth = 0; calYear++; }
+  if (selectedDay) backToComingUp(); // never keep a day from another month
   saveUiState();
   renderCalendar();
 });

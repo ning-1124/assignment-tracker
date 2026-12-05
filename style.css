@@ -67,6 +67,17 @@ body {
   margin: 0 auto;
 }
 
+/* Version text: tiny, light grey, centered at the very bottom above the
+   fixed nav bar (body reserves 96px for it) */
+.version-footer {
+  text-align: center;
+  font-size: 11px;
+  color: #B8B8B8;
+  margin-top: 20px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 button {
   font-family: inherit;
 }
@@ -431,23 +442,23 @@ main {
   margin-bottom: 22px;
 }
 
-/* Section titles: small grey letter-spaced caps, no lines */
+/* Section titles: bold dark letter-spaced caps, no lines */
 .group-title,
 .cal-coming-up-title {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  font-size: 0.68rem;
-  font-weight: var(--weight-medium);
+  font-size: 0.72rem;
+  font-weight: var(--weight-bold);
   text-transform: uppercase;
   letter-spacing: 1.4px;
-  color: var(--muted);
+  color: #444444;
   margin: 0 0 10px;
   font-family: inherit;
 }
 
 .group-title .count {
-  color: var(--muted);
+  color: #555555;
   font-weight: var(--weight-normal);
   letter-spacing: 0.5px;
 }
@@ -458,6 +469,7 @@ main {
   color: #CFCFCF;
 }
 
+/* OVERDUE section: red title + count */
 .group-overdue .group-title,
 .group-overdue .group-title .count {
   color: var(--danger);
@@ -486,28 +498,51 @@ main {
   gap: 8px;
 }
 
-/* ---- Compact cards: one quiet row, expandable ---- */
+/* ---- Compact cards: bold outlined card, expandable ---- */
+/* White card, strong 1.5px border, 5px colored stripe on the left edge
+   (red = overdue, yellow #FFD60A = 3 days or less). */
 .item {
+  position: relative;
   background: #FFFFFF;
-  border: var(--border);
+  border: 1.5px solid #1A1A1A;
   border-radius: var(--radius);
-  padding: 11px 14px;
+  padding: 12px 14px 12px 17px;
   display: flex;
   gap: 12px;
   align-items: center;
   cursor: pointer;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.item::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  background: transparent;
+}
+
+.item.due-red::before {
+  background: var(--danger);
+}
+
+.item.due-soon::before {
+  background: #FFD60A;
 }
 
 .item:hover {
-  border-color: #DEDEDE;
+  border-color: #1A1A1A;
 }
 
-/* Left: empty round check circle with a light grey border */
+/* Far right: empty round check circle with a light grey border */
 .check-btn {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
-  border: 1.5px solid #D6D6D6;
+  border: 1.5px solid #C9C9C9;
   background: #FFFFFF;
   color: transparent;
   font-size: 0.7rem;
@@ -533,46 +568,78 @@ main {
   min-width: 0;
 }
 
-/* Small grey meta line: subject dot + code + type */
+/* Top row: subject color square + bold black code + outlined type pill */
 .item-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.73rem;
-  color: var(--muted);
+  gap: 7px;
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.subject-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
+.subject-square {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
   display: inline-block;
   flex-shrink: 0;
 }
 
-/* Bold one-line title, cut with "…" */
+.item-subject {
+  font-size: 0.75rem;
+  font-weight: var(--weight-bold);
+  color: var(--text);
+  letter-spacing: 0.2px;
+}
+
+.item-type {
+  font-size: 0.58rem;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  border: 1px solid #1A1A1A;
+  border-radius: 999px;
+  padding: 1px 7px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Bold black title, max 2 lines */
 .item-title {
   font-weight: var(--weight-bold);
   font-size: 0.95rem;
-  margin-top: 2px;
+  margin-top: 4px;
+  line-height: 1.25;
   color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Due date + time in dark grey under the title, shown on collapsed cards */
+.item-when {
+  font-size: 0.73rem;
+  color: #555555;
+  margin-top: 3px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Due date + time in grey under the title, shown on collapsed cards too */
-.item-when {
+/* Notes preview: one grey line with "…" on collapsed cards */
+.item-notes-preview {
   font-size: 0.73rem;
-  color: var(--muted);
+  color: #777777;
   margin-top: 2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-height: 0;
+}
+
+.item-notes-preview:empty {
+  display: none;
 }
 
 /* Expanded details: due date/time, full notes, action text buttons */
@@ -619,30 +686,35 @@ main {
 
 .item-actions-row {
   display: flex;
-  gap: 2px;
+  gap: 6px;
   margin-top: 8px;
 }
 
-.text-btn {
-  border: none;
-  background: none;
-  cursor: pointer;
-  font-size: 0.78rem;
-  font-weight: var(--weight-medium);
+/* Icon buttons (bell, pencil, trash) inside the expanded card */
+.card-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #1A1A1A;
+  border-radius: 9px;
+  background: #FFFFFF;
   color: var(--text);
-  padding: 5px 10px;
-  border-radius: 8px;
+  cursor: pointer;
+  padding: 0;
 }
 
-.text-btn:hover {
-  background: var(--chip-bg);
+.card-icon-btn:hover {
+  background: #F4F4F4;
 }
 
-.text-btn.danger {
+.card-icon-btn-danger {
   color: var(--danger);
+  border-color: var(--danger);
 }
 
-.text-btn.danger:hover {
+.card-icon-btn-danger:hover {
   background: var(--danger-soft);
 }
 
@@ -656,11 +728,12 @@ main {
 .item.done .item-meta,
 .item.done .item-when,
 .item.done .item-date,
-.item.done .notes {
+.item.done .notes,
+.item.done .item-notes-preview {
   color: #ADADAD;
 }
 
-.item.done .subject-dot {
+.item.done .subject-square {
   opacity: 0.5;
 }
 
@@ -668,39 +741,49 @@ main {
 .due-block {
   flex-shrink: 0;
   text-align: center;
-  min-width: 46px;
+  min-width: 58px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
 }
 
 .due-big {
-  font-size: 1.2rem;
+  font-size: 28px;
   font-weight: var(--weight-bold);
   line-height: 1;
   color: var(--text);
 }
 
 .due-label {
-  font-size: 0.62rem;
-  color: var(--muted);
+  font-size: 0.55rem;
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.6px;
   white-space: nowrap;
+  border-radius: 6px;
+  padding: 2px 6px;
+  background: #FFFFFF;
+  border: 1px solid #1A1A1A;
+  color: #1A1A1A;
 }
 
-/* <= 3 days left: small yellow label */
-.due-soon .due-label {
-  background: var(--accent);
-  color: var(--text);
-  border-radius: 999px;
-  padding: 1px 7px;
-  font-weight: var(--weight-medium);
-}
-
-/* Overdue: red "31d / late" */
+/* Overdue: red label with white text */
 .due-red .due-big,
 .due-red .due-label {
   color: var(--danger);
+}
+
+.due-red .due-label {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #FFFFFF;
+}
+
+/* <= 3 days left: yellow label with black text */
+.due-soon .due-label {
+  background: #FFD60A;
+  border-color: #1A1A1A;
+  color: #1A1A1A;
 }
 
 .item.done .due-done {
@@ -709,9 +792,25 @@ main {
   white-space: nowrap;
 }
 
-/* ---- Per-card reminders popover (opens under "Remind") ---- */
-.text-btn:has(.remind-menu) {
+/* ---- Per-card reminders popover (opens under the bell button) ---- */
+.card-icon-btn:has(.remind-menu) {
   position: relative;
+}
+
+/* "Copy for WhatsApp" text button on the expanded card's step list */
+.card-copy-btn {
+  border: 1px solid #1A1A1A;
+  border-radius: 999px;
+  background: #FFFFFF;
+  cursor: pointer;
+  font-size: 0.72rem;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+  padding: 5px 12px;
+}
+
+.card-copy-btn:hover {
+  background: #F4F4F4;
 }
 
 .remind-menu {
@@ -1112,31 +1211,28 @@ textarea:focus {
   align-items: stretch;
 }
 
-/* Thin light grid lines between days: right + bottom edges only, so
-   shared lines never double up. The weekday header adds the top line. */
+/* Day cells keep thin light grid lines (right + bottom edges only, so shared
+   lines never double up). The week-number cell has NO box: just tiny grey
+   text, so it gets no borders. The weekday header adds the top line. */
 .cal-weekdays > * {
   border-bottom: 1px solid #EEEEEE;
   padding-bottom: 4px;
 }
 
-.cal-day,
-.cal-week-num {
+.cal-day {
   border-right: 1px solid #EEEEEE;
   border-bottom: 1px solid #EEEEEE;
 }
 
-.cal-week-num {
-  border-left: 1px solid #EEEEEE;
-}
-
-/* Narrow light-grey week-number cell on the left of each week row */
+/* Week number: tiny light-grey text ("W14") at the left of each week row,
+   no box, border or background; vertically centered with the day numbers */
 .cal-week-num {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.58rem;
+  font-size: 0.55rem;
   font-weight: var(--weight-normal);
-  color: #BDBDBD;
+  color: #C2C2C2;
   letter-spacing: 0.2px;
 }
 
@@ -1210,6 +1306,45 @@ textarea:focus {
   width: 10px;
   height: 3px;
   border-radius: 2px;
+}
+
+/* Color legend under the grid: colored dot + subject code, 12px grey text,
+   wraps to a second line when narrow. Tap = filter by that subject. */
+.cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 10px;
+}
+
+.cal-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #8A8A8A;
+  border: none;
+  background: none;
+  padding: 3px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.cal-legend-item .subject-dot {
+  width: 8px;
+  height: 8px;
+}
+
+.cal-legend-item:hover {
+  color: var(--text);
+}
+
+/* Active filter: bold with a light grey background */
+.cal-legend-item.active {
+  font-weight: var(--weight-bold);
+  color: var(--text);
+  background: #F0F0F0;
 }
 
 /* "Coming up" section under the calendar */
